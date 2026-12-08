@@ -122,6 +122,29 @@ test('POST /api/chat: stuurt het juiste verzoek naar Claude en geeft de tekst te
   assert.equal(sent.model, MODEL);
   assert.match(sent.system, /svenska/);
   assert.deepEqual(sent.messages, [{ role: 'user', content: 'Hur mår du?' }]);
+  assert.deepEqual(sent.thinking, { type: 'disabled' });
+});
+
+test('POST /api/chat: antwoord zonder tekst wordt 502 in plaats van een lege ballon', async () => {
+  const fakeFetch = async () =>
+    fakeResponse(200, {
+      content: [{ type: 'thinking', thinking: '' }],
+      stop_reason: 'max_tokens',
+      usage: { input_tokens: 10, output_tokens: 300 },
+    });
+  const origLog = console.log;
+  const origError = console.error;
+  console.log = console.error = () => {};
+  try {
+    await withServer(fakeFetch, async (base) => {
+      const r = await post(base, { messages: [{ role: 'user', content: 'Hej' }] });
+      assert.equal(r.status, 502);
+      assert.match((await r.json()).error, /Inget svar/);
+    });
+  } finally {
+    console.log = origLog;
+    console.error = origError;
+  }
 });
 
 test('POST /api/chat: fout van de API wordt 502 met de melding', async () => {
