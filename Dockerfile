@@ -3,6 +3,6 @@ WORKDIR /app
 COPY server.js ./
 COPY public ./public
 ENV NODE_ENV=production
-EXPOSE 3000
+EXPOSE 8091
 USER node
 CMD ["node", "server.js"]

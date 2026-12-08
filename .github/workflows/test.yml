@@ -42,10 +42,10 @@ jobs:
           sed 's/^ANTHROPIC_API_KEY=.*/ANTHROPIC_API_KEY=ci-test/' .env.example > .env
           docker compose up -d --build
           for i in $(seq 1 30); do
-            curl -fsS http://localhost:3000/ > /dev/null && break
+            curl -fsS http://localhost:8091/ > /dev/null && break
             sleep 1
           done
-          curl -fsS http://localhost:3000/ | grep -q "Svensk röstchatt"
+          curl -fsS http://localhost:8091/ | grep -q "Svensk röstchatt"
       - name: Containerlog
         if: always()
         run: docker compose logs || true

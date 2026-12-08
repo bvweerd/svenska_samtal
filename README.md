@@ -21,7 +21,7 @@ Een eenvoudige Zweedse spraakchat met Claude (Haiku 5.5). Je praat Zweeds in Chr
    ```
    docker compose up -d --build
    ```
-4. Open in Chrome op de pc: **http://localhost:3000**, geef toestemming voor de microfoon en druk op de knop.
+4. Open in Chrome op de pc: **http://localhost:8091**, geef toestemming voor de microfoon en druk op de knop.
 
 Stoppen: `docker compose down`. Kosten per beurt bekijken: `docker compose logs -f`.
 
@@ -31,10 +31,10 @@ Chrome geeft de microfoon alleen vrij op `localhost` of via HTTPS. Voor gebruik 
 
 1. Zoek het IP-adres van je pc: typ `ipconfig` in PowerShell en kijk bij **IPv4-adres** (bijv. `192.168.1.20`).
 2. Open op je telefoon in Chrome: `chrome://flags/#unsafely-treat-insecure-origin-as-secure`
-3. Vul in: `http://192.168.1.20:3000` (met jouw IP), zet de optie op **Enabled** en herstart Chrome.
-4. Open `http://192.168.1.20:3000` op je telefoon.
+3. Vul in: `http://192.168.1.20:8091` (met jouw IP), zet de optie op **Enabled** en herstart Chrome.
+4. Open `http://192.168.1.20:8091` op je telefoon.
 
-Krijg je geen verbinding, sta dan poort 3000 toe in de Windows Firewall (Docker Desktop vraagt dit meestal zelf).
+Krijg je geen verbinding, sta dan poort 8091 toe in de Windows Firewall (Docker Desktop vraagt dit meestal zelf).
 
 Wil je het ook buiten je eigen netwerk gebruiken, gebruik dan bijvoorbeeld Tailscale of een Cloudflare Tunnel, zodat je HTTPS hebt en de pagina niet open op internet staat.
 
@@ -53,7 +53,7 @@ Hoor je geen of een verkeerde stem: ga op Android naar **Instellingen → Toegan
 
 ## Let op
 
-- Zet poort 3000 **niet** open naar internet: iedereen die de pagina kan bereiken, gebruikt jouw API-sleutel.
+- Zet poort 8091 **niet** open naar internet: iedereen die de pagina kan bereiken, gebruikt jouw API-sleutel.
 - De gespreksgeschiedenis staat alleen in je browser. "Nytt samtal" begint opnieuw.
 
 ## Ontwikkelen
@@ -61,7 +61,7 @@ Hoor je geen of een verkeerde stem: ga op Android naar **Instellingen → Toegan
 Zonder Docker draaien kan ook, met Node 22 of nieuwer (geen packages nodig):
 
 ```bash
-ANTHROPIC_API_KEY=sk-ant-... npm start   # server op http://localhost:3000
+ANTHROPIC_API_KEY=sk-ant-... npm start   # server op http://localhost:8091
 npm test                                 # server: berichtenfilter en routes, met een nep-API
 npm run smoke                            # pagina in Chromium (telefoonformaat, licht en donker); vraagt Playwright
 ```
