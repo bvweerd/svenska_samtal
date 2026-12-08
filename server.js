@@ -32,6 +32,8 @@ function sttRequest({ openaiKey, sttModel, sttUrl }, audio, contentType) {
     form.append('file', new Blob([audio], { type }), 'opname.' + (AUDIO_EXT[type] || 'webm'));
     // gpt-transcribe neemt een lijst talen; de oudere modellen één taal.
     form.append(sttModel === 'gpt-transcribe' ? 'languages[]' : 'language', 'sv');
+    // whisper-1 geeft per stuk een zekerheid mee, zodat verzonnen zinnen bij stilte eruit kunnen.
+    if (sttModel === 'whisper-1') form.append('response_format', 'verbose_json');
     return {
       url: 'https://api.openai.com/v1/audio/transcriptions',
       opts: { method: 'POST', headers: { authorization: 'Bearer ' + openaiKey }, body: form },
@@ -39,6 +41,12 @@ function sttRequest({ openaiKey, sttModel, sttUrl }, audio, contentType) {
   }
   return { url: sttUrl, opts: { method: 'POST', headers: { 'content-type': contentType }, body: audio } };
 }
+
+// Whisper verzint bij stilte of geruis soms een zin ("Tack för att ni tittade!"). Zo'n stuk heeft een hoge
+// kans op geen spraak én een lage zekerheid; echte zinnen haalden op 29 eigen opnames hooguit -0,70.
+const isHallucination = (seg) => seg.no_speech_prob > 0.8 && seg.avg_logprob < -0.8;
+const sttText = (data) =>
+  (Array.isArray(data.segments) ? data.segments.filter((s) => !isHallucination(s)).map((s) => s.text).join('') : String(data.text || '')).trim();
 
 const errorText = (data) =>
   (data && (typeof data.error === 'string' ? data.error : data.error && data.error.message)) || '';
@@ -175,7 +183,7 @@ function createServer({
             console.error('STT_DEBUG_DIR:', err.message);
           }
         }
-        return json(res, 200, { text: String(data.text || '').trim() });
+        return json(res, 200, { text: sttText(data) });
       } catch (err) {
         console.error('STT onbereikbaar:', err.message);
         return json(res, 502, { error: 'Kunde inte nå taligenkänningen' });
