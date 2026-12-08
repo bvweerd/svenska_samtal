@@ -55,19 +55,42 @@ Na het kiezen hoor je een proefzinnetje; je keuze wordt in je browser onthouden.
 vrouwenstem is, hangt af van wat er geïnstalleerd is: Windows heeft bijvoorbeeld **Bengt** (man), Chrome voegt
 **Google svenska** (vrouw) toe, en Edge heeft meer natuurlijke Zweedse stemmen.
 
-## Spraakherkenning op je eigen server (KB-Whisper)
+## Betere spraakherkenning op de server
 
-Standaard doet de browser de spraakherkenning: snel, en je ziet je woorden al terwijl je praat, maar alleen goed
-in Chrome, en het geluid gaat naar Google. Je kunt de herkenning ook op je eigen pc laten doen met
-[KB-Whisper](https://huggingface.co/KBLab), een Whisper-model van de Zweedse Nationale Bibliotheek dat speciaal
-voor Zweeds is getraind. Dan:
+Standaard doet de browser de spraakherkenning: snel, en je ziet je woorden al terwijl je praat. Maar het werkt
+alleen goed in Chrome, het geluid gaat naar Google, en Zweeds met een Nederlands accent wordt vaak verkeerd
+uitgeschreven. De server kan het ook doen. De pagina neemt dan zelf op en stuurt de opname naar de server. Dat
+werkt ook in Firefox, je kiest de microfoon op de pagina, en de taal staat vast op Zweeds. Je bent klaar met
+praten na 1,5 seconde stilte, of als je op de knop drukt. Je ziet je tekst wel pas als je klaar bent.
 
-- staat de taal vast op Zweeds, dus geen Nederlandse uitschrijving van Zweedse zinnen;
-- werkt het ook in Firefox, en kies je de microfoon op de pagina zelf;
-- blijft het geluid op je eigen pc;
-- zie je je tekst pas als je klaar bent met praten, en duurt elke beurt een paar seconden langer.
+Er zijn twee manieren. Gemeten op 29 opnames van een Nederlandse leerling (1261 woorden):
 
-Aanzetten: haal in `.env` het `#` weg bij deze twee regels en start opnieuw met `docker compose up -d --build`.
+| | Woorden fout | Tijd per beurt | Kosten |
+|---|---|---|---|
+| **OpenAI `gpt-transcribe`** (aangeraden) | 15% | ongeveer 1 seconde | $0,0045 per minuut praten |
+| KB-Whisper `base`, op je eigen pc | 23% | ongeveer 3 seconden | gratis |
+| KB-Whisper `small`, op je eigen pc | 16% | ongeveer 10 seconden | gratis |
+
+OpenAI schrijft op wat je zegt (ook "dom" voor "de") en schrijft getallen als woorden. KB-Whisper verzint bij
+een accent vaker andere woorden, en schrijft getallen en tijden als cijfers. Claude zelf kan geen geluid
+uitschrijven; het gesprek blijft wel bij Claude.
+
+### OpenAI
+
+Maak een API-sleutel op platform.openai.com, zet er tegoed op en stel een bestedingslimiet in. Zet de sleutel in
+`.env` en start opnieuw met `docker compose up -d`:
+
+```
+OPENAI_API_KEY=sk-...
+```
+
+Je opnames gaan dan naar OpenAI. De sleutel blijft op de server, net als die van Claude.
+
+### KB-Whisper op je eigen pc
+
+[KB-Whisper](https://huggingface.co/KBLab) is een Whisper-model van de Zweedse Nationale Bibliotheek. Het geluid
+blijft op je eigen pc. Haal in `.env` het `#` weg bij deze twee regels (en zet geen `OPENAI_API_KEY`, want die
+gaat voor) en start opnieuw met `docker compose up -d --build`:
 
 ```
 COMPOSE_PROFILES=whisper
@@ -75,12 +98,11 @@ STT_URL=http://stt:8000/transcribe
 ```
 
 De eerste keer bouwen duurt een paar minuten: het model (ongeveer 150 MB) wordt dan gedownload. Er draait daarna
-een tweede container, `stt`, met maximaal 1,5 GB geheugen. Je bent klaar met praten na 1,5 seconde stilte; je kunt
-ook op de knop drukken.
+een tweede container, `stt`, met maximaal 1,5 GB geheugen.
 
 | Variabele | Standaard | Betekenis |
 |---|---|---|
-| `WHISPER_MODEL` | `base` | `small` is nauwkeuriger maar ongeveer drie keer zo traag (rond de 10 seconden per beurt op een gewone processor) |
+| `WHISPER_MODEL` | `base` | `small` is nauwkeuriger maar ongeveer drie keer zo traag |
 | `WHISPER_THREADS` | `0` (alle kernen) | Hoeveel processorkernen de herkenning mag gebruiken |
 
 ## Instellingen (.env)
@@ -90,7 +112,9 @@ ook op de knop drukken.
 | `MODEL` | `claude-haiku-5-5` | Welk Claude-model wordt gebruikt |
 | `MAX_TOKENS` | `300` | Maximale lengte van één antwoord |
 | `MAX_HISTORY` | `40` | Hoeveel berichten van het gesprek worden meegestuurd (houdt de kosten laag) |
-| `STT_URL` | leeg | Adres van de Whisper-dienst; leeg = herkenning van de browser (zie hierboven) |
+| `OPENAI_API_KEY` | leeg | Spraakherkenning via OpenAI (zie hierboven) |
+| `STT_MODEL` | `gpt-transcribe` | Welk OpenAI-model de spraak uitschrijft |
+| `STT_URL` | leeg | Adres van de KB-Whisper-dienst; leeg en geen `OPENAI_API_KEY` = herkenning van de browser |
 | `SYSTEM_PROMPT` | leraar Zweeds (in `server.js`) | Vervangt de hele instructie, bijvoorbeeld voor een vast onderwerp |
 
 ## Let op

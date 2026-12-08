@@ -175,7 +175,7 @@ test('POST /api/chat: API onbereikbaar wordt 502', async () => {
 });
 
 function withSttServer(fetchImpl, sttUrl, fn) {
-  const server = createServer({ apiKey: 'test-key', fetchImpl, sttUrl });
+  const server = createServer({ apiKey: 'test-key', fetchImpl, sttUrl, openaiKey: '' });
   return new Promise((r) => server.listen(0, r)).then(async () => {
     const base = `http://127.0.0.1:${server.address().port}`;
     try {
@@ -237,6 +237,50 @@ test('POST /api/stt: lege opname 400, fout of onbereikbare dienst 502', async ()
     await withSttServer(down, 'http://stt', async (base) => {
       assert.equal((await postAudio(base, Buffer.from('x'))).status, 502);
     });
+  } finally {
+    console.error = origError;
+  }
+});
+
+test('POST /api/stt met OPENAI_API_KEY: stuurt de opname naar OpenAI, Zweeds, sleutel in de header', async () => {
+  let call;
+  const fakeFetch = async (url, opts) => {
+    call = { url, opts };
+    return fakeResponse(200, { text: 'Jag är fyrtio år.', languages: [{ code: 'sv' }] });
+  };
+  const server = createServer({ apiKey: 'test-key', fetchImpl: fakeFetch, openaiKey: 'sk-openai-test', sttUrl: '' });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.deepEqual(await (await fetch(base + '/api/config')).json(), { stt: 'server' });
+    const r = await postAudio(base, Buffer.from([9, 8, 7]), 'audio/ogg;codecs=opus');
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { text: 'Jag är fyrtio år.' });
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+  assert.equal(call.url, 'https://api.openai.com/v1/audio/transcriptions');
+  assert.equal(call.opts.headers.authorization, 'Bearer sk-openai-test');
+  const form = call.opts.body;
+  assert.equal(form.get('model'), 'gpt-transcribe');
+  assert.equal(form.get('languages[]'), 'sv');
+  const file = form.get('file');
+  assert.equal(file.name, 'opname.ogg');
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), Buffer.from([9, 8, 7]));
+});
+
+test('POST /api/stt: foutmelding van OpenAI wordt doorgegeven', async () => {
+  const fakeFetch = async () => fakeResponse(429, { error: { message: 'You have no credits remaining.' } });
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    const server = createServer({ apiKey: 'k', fetchImpl: fakeFetch, openaiKey: 'sk-x', sttUrl: '' });
+    await new Promise((r) => server.listen(0, r));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const r = await postAudio(base, Buffer.from('x'));
+    assert.equal(r.status, 502);
+    assert.equal((await r.json()).error, 'You have no credits remaining.');
+    await new Promise((r) => server.close(r));
   } finally {
     console.error = origError;
   }

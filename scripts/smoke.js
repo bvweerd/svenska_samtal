@@ -20,6 +20,7 @@ async function main() {
   const sttServer = createServer({
     apiKey: 'test',
     sttUrl: 'http://stt.test/transcribe',
+    openaiKey: '',
     fetchImpl: async (u, opts) =>
       u === 'http://stt.test/transcribe'
         ? { ok: opts.body.length > 0, status: 200, json: async () => ({ text: 'Jag bor i Utrecht' }) }
