@@ -78,6 +78,8 @@ test('standaardinstructie: leraar Zweeds, verbeteren zonder uitleg, niveau aanpa
   assert.match(SYSTEM, /Förklara inte grammatik/);
   assert.match(SYSTEM, /Anpassa dig efter elevens nivå/);
   assert.match(SYSTEM, /nederländska/);
+  assert.match(SYSTEM, /Variera samtalet/);
+  assert.match(SYSTEM, /Ta själv initiativ till nya ämnen/);
 });
 
 test('GET / geeft de pagina', async () => {
