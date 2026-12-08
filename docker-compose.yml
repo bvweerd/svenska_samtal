@@ -19,3 +19,22 @@ services:
       WHISPER_THREADS: ${WHISPER_THREADS:-0}
     mem_limit: 1500m
     restart: unless-stopped
+
+  # Optioneel: HTTPS, zodat de microfoon ook werkt op een ander apparaat dan de pc zelf (telefoon, laptop).
+  # Aanzetten met COMPOSE_PROFILES=https in .env (zie README).
+  caddy:
+    image: caddy:2.8.4-alpine
+    profiles: [https]
+    user: "1000:1000"
+    ports:
+      - "${HTTPS_POORT:-8444}:${HTTPS_POORT:-8444}"
+    environment:
+      SITE_ADRESSEN: ${SITE_ADRESSEN:-https://localhost:8444}
+      DEFAULT_SNI: ${DEFAULT_SNI:-localhost}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy:/data
+      - ./data/caddy-config:/config
+    mem_limit: 128m
+    depends_on: [spraakchat]
+    restart: unless-stopped

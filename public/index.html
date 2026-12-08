@@ -92,7 +92,10 @@
   const voiceSel = document.getElementById('voicesel');
   const rateEl = document.getElementById('rate');
   const rateV = document.getElementById('ratev');
-  const IDLE_TEXT = 'Tryck på mikrofonen och prata.';
+  // Met een toetsenbord (pc) start en stopt de spatiebalk de opname, net als de knop.
+  const hasKeyboard = window.matchMedia('(pointer: fine)').matches;
+  const IDLE_TEXT = hasKeyboard ? 'Tryck på mikrofonen eller mellanslag och prata.' : 'Tryck på mikrofonen och prata.';
+  statusEl.textContent = IDLE_TEXT;
   // Zo lang mag je stil zijn voordat je beurt klaar is. De browser stopt uit zichzelf al bij een korte
   // pauze; daarom luisteren we doorlopend en stoppen we zelf na deze stilte (of als je op de knop drukt).
   const PAUSE_MS = 1500;
@@ -385,6 +388,19 @@
     if (state !== 'speaking' && !force) return;
     if (autoEl.checked) listen(); else setState('idle', IDLE_TEXT);
   }
+
+  // Spatiebalk = microfoonknop. Niet in een keuzelijst of tekstveld, waar de spatie zelf iets doet. Ook de
+  // keyup tegenhouden, anders "klikt" een knop of vinkje met focus nog een keer.
+  const typing = (el) => el && (el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable ||
+    (el.tagName === 'INPUT' && !['checkbox', 'range', 'button'].includes(el.type)));
+  document.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || typing(e.target) || e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    if (!e.repeat) mic.click();
+  });
+  document.addEventListener('keyup', (e) => {
+    if (e.code === 'Space' && !typing(e.target)) e.preventDefault();
+  });
 
   mic.addEventListener('click', () => {
     if (state === 'listening') {

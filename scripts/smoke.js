@@ -87,10 +87,11 @@ async function main() {
       await page.goto(sttUrl);
       await page.uncheck('#auto');
       await page.waitForSelector('#miclabel:not([hidden])', { timeout: 5000 });
-      await page.click('#mic');
+      // Hier met de spatiebalk in plaats van de knop: starten en stoppen.
+      await page.keyboard.press('Space');
       await page.waitForSelector('#mic.listening', { timeout: 5000 });
       await page.waitForTimeout(800);
-      await page.click('#mic'); // klaar met praten
+      await page.keyboard.press('Space'); // klaar met praten
       await page.waitForSelector('.msg.assistant', { timeout: 5000 });
       const texts = await page.$$eval('.msg', (els) => els.map((e) => e.textContent));
       if (texts[0] !== 'Jag bor i Utrecht' || texts[1] !== 'Hej! Vad roligt att höra.') {
@@ -102,7 +103,7 @@ async function main() {
         failed = true;
         console.error('✗ herkenning op de server:\n  ' + errors.join('\n  '));
       } else {
-        console.log('✓ herkenning op de server: opnemen, versturen, gespreksrondje werkt');
+        console.log('✓ herkenning op de server: opnemen met de spatiebalk, versturen, gespreksrondje werkt');
       }
       await context.close();
     }

@@ -31,11 +31,43 @@ grammaticafoutje kan daardoor al verdwenen zijn voordat Claude je zin ziet.
    ```
 4. Open in Chrome op de pc: **http://localhost:8091**, geef toestemming voor de microfoon en druk op de knop.
 
+Op de pc kun je ook de **spatiebalk** gebruiken om de opname te starten en te stoppen, net als de knop.
+
 Stoppen: `docker compose down`. Kosten per beurt bekijken: `docker compose logs -f`.
 
-## Gebruiken op je Android-telefoon
+## Gebruiken op je telefoon of een andere computer
 
-Chrome geeft de microfoon alleen vrij op `localhost` of via HTTPS. Voor gebruik thuis op je wifi is dit de snelste route:
+Browsers geven de microfoon alleen vrij op `localhost` of via HTTPS. Op een ander apparaat dan de pc zelf heb je
+dus HTTPS nodig (hieronder), of een Chrome-instelling (daaronder).
+
+### Met HTTPS (aangeraden)
+
+Er draait dan een extra container, `caddy`, die de pagina via HTTPS aanbiedt met een eigen certificaat. Zet in
+`.env` (met het IP-adres van je pc, zie `ipconfig`):
+
+```
+COMPOSE_PROFILES=https
+SITE_ADRESSEN=https://192.168.1.20:8444, https://localhost:8444
+DEFAULT_SNI=192.168.1.20
+```
+
+Gebruik je ook KB-Whisper, zet dan beide profielen: `COMPOSE_PROFILES=https,whisper`. Start opnieuw met
+`docker compose up -d` en open `https://192.168.1.20:8444`.
+
+Je apparaten kennen dit certificaat nog niet en geven eerst een waarschuwing. Installeer daarom één keer het
+rootcertificaat `data/caddy/caddy/pki/authorities/local/root.crt` (verschijnt na de eerste start) op elk apparaat:
+
+- **Windows:** dubbelklik op `root.crt` → **Certificaat installeren** → **Lokale computer** → **Alle certificaten
+  in het onderstaande archief opslaan** → **Vertrouwde basiscertificeringsinstanties**. Herstart de browser.
+  Firefox gebruikt de Windows-certificaten als `security.enterprise_roots.enabled` in `about:config` aan staat.
+- **Android:** zet `root.crt` op de telefoon en installeer het via **Instellingen → Beveiliging → Meer
+  beveiligingsinstellingen → Certificaat installeren → CA-certificaat**.
+
+Bewaar `data/` goed: met de sleutel daarin kan iemand certificaten maken die je apparaten vertrouwen.
+
+### Met een Chrome-instelling
+
+Voor gebruik thuis op je wifi kan het ook zonder HTTPS, alleen in Chrome:
 
 1. Zoek het IP-adres van je pc: typ `ipconfig` in PowerShell en kijk bij **IPv4-adres** (bijv. `192.168.1.20`).
 2. Open op je telefoon in Chrome: `chrome://flags/#unsafely-treat-insecure-origin-as-secure`

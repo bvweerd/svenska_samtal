@@ -4,3 +4,5 @@ node_modules
 .github
 test
 scripts
+data
+caddy
