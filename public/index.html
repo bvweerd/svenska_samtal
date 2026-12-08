@@ -332,8 +332,7 @@
       setState('thinking', 'Skriver ut…');
       const bubble = addMsg('…', 'user interim');
       try {
-        const last = history.length && history[history.length - 1].role === 'assistant' ? history[history.length - 1].content : '';
-        const r = await fetch('api/stt' + (last ? '?prompt=' + encodeURIComponent(last.slice(0, 500)) : ''), { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
+        const r = await fetch('api/stt', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
         const data = await r.json();
         if (!r.ok) throw new Error(data.error || 'HTTP ' + r.status);
         if (!data.text) {

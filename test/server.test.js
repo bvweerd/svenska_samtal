@@ -267,29 +267,6 @@ test('POST /api/stt met OPENAI_API_KEY: stuurt de opname naar OpenAI, Zweeds, sl
   const file = form.get('file');
   assert.equal(file.name, 'opname.ogg');
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), Buffer.from([9, 8, 7]));
-  assert.equal(form.get('prompt'), null);
-});
-
-test('POST /api/stt?prompt=: Claudes laatste vraag gaat als context mee naar OpenAI', async () => {
-  let call;
-  const fakeFetch = async (url, opts) => {
-    call = { url, opts };
-    return fakeResponse(200, { text: 'Jag heter Bas.' });
-  };
-  const server = createServer({ apiKey: 'test-key', fetchImpl: fakeFetch, openaiKey: 'sk-openai-test', sttUrl: '' });
-  await new Promise((r) => server.listen(0, r));
-  const base = `http://127.0.0.1:${server.address().port}`;
-  try {
-    const r = await fetch(base + '/api/stt?prompt=' + encodeURIComponent('Vad heter du? ') + 'x'.repeat(600), {
-      method: 'POST', headers: { 'Content-Type': 'audio/webm' }, body: Buffer.from([1, 2]),
-    });
-    assert.equal(r.status, 200);
-  } finally {
-    await new Promise((r) => server.close(r));
-  }
-  const prompt = call.opts.body.get('prompt');
-  assert.ok(prompt.startsWith('Vad heter du? x'));
-  assert.equal(prompt.length, 500);
 });
 
 test('POST /api/stt: foutmelding van OpenAI wordt doorgegeven', async () => {

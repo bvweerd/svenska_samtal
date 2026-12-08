@@ -24,7 +24,7 @@ const STT_DEBUG_DIR = process.env.STT_DEBUG_DIR || '';
 const AUDIO_EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3' };
 
 // Het verzoek aan de gekozen spraakherkenning; beide geven JSON met `text` terug.
-function sttRequest({ openaiKey, sttModel, sttUrl }, audio, contentType, prompt = '') {
+function sttRequest({ openaiKey, sttModel, sttUrl }, audio, contentType) {
   if (openaiKey) {
     const type = contentType.split(';')[0].trim().toLowerCase();
     const form = new FormData();
@@ -32,8 +32,6 @@ function sttRequest({ openaiKey, sttModel, sttUrl }, audio, contentType, prompt 
     form.append('file', new Blob([audio], { type }), 'opname.' + (AUDIO_EXT[type] || 'webm'));
     // gpt-transcribe neemt een lijst talen; de oudere modellen één taal.
     form.append(sttModel === 'gpt-transcribe' ? 'languages[]' : 'language', 'sv');
-    // Claudes laatste vraag als context: houdt de herkenning bij het Zweeds en bij de woorden van het gesprek.
-    if (prompt) form.append('prompt', prompt);
     return {
       url: 'https://api.openai.com/v1/audio/transcriptions',
       opts: { method: 'POST', headers: { authorization: 'Bearer ' + openaiKey }, body: form },
@@ -159,8 +157,7 @@ function createServer({
         const { url: target, opts } = sttRequest(
           { openaiKey, sttModel, sttUrl },
           audio,
-          req.headers['content-type'] || 'application/octet-stream',
-          (url.searchParams.get('prompt') || '').slice(0, 500)
+          req.headers['content-type'] || 'application/octet-stream'
         );
         const r = await fetchImpl(target, opts);
         const data = await r.json();
