@@ -1,6 +1,7 @@
 // Rooktest in een browser: laadt de pagina op telefoonformaat, licht en donker, met een nep-API.
 // Spraakherkenning en spraak zelf zijn in een headless browser niet te testen; hier gaat het om
-// laden zonder fouten, de knoppen en een volledig gespreksrondje met een gesimuleerde zin.
+// laden zonder fouten, de knoppen en een volledig gespreksrondje met een gesimuleerde zin. Daarna hetzelfde
+// met herkenning op de server (STT_URL): opname met de nepmicrofoon van Chromium, nep-Whisper.
 // Playwright staat niet in package.json; CI installeert het alleen voor deze stap.
 const { chromium, devices } = require('playwright');
 const { createServer } = require('../server.js');
@@ -15,7 +16,21 @@ async function main() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}/`;
 
-  const browser = await chromium.launch();
+  // Tweede server met herkenning op de server; de nep-fetch speelt zowel Whisper als Claude.
+  const sttServer = createServer({
+    apiKey: 'test',
+    sttUrl: 'http://stt.test/transcribe',
+    fetchImpl: async (u, opts) =>
+      u === 'http://stt.test/transcribe'
+        ? { ok: opts.body.length > 0, status: 200, json: async () => ({ text: 'Jag bor i Utrecht' }) }
+        : fakeFetch(),
+  });
+  await new Promise((r) => sttServer.listen(0, '127.0.0.1', r));
+  const sttUrl = `http://127.0.0.1:${sttServer.address().port}/`;
+
+  const browser = await chromium.launch({
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+  });
   let failed = false;
   try {
     for (const colorScheme of ['light', 'dark']) {
@@ -60,9 +75,40 @@ async function main() {
       }
       await context.close();
     }
+
+    {
+      const context = await browser.newContext({ ...devices['Pixel 7'], permissions: ['microphone'] });
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+
+      await page.goto(sttUrl);
+      await page.uncheck('#auto');
+      await page.waitForSelector('#miclabel:not([hidden])', { timeout: 5000 });
+      await page.click('#mic');
+      await page.waitForSelector('#mic.listening', { timeout: 5000 });
+      await page.waitForTimeout(800);
+      await page.click('#mic'); // klaar met praten
+      await page.waitForSelector('.msg.assistant', { timeout: 5000 });
+      const texts = await page.$$eval('.msg', (els) => els.map((e) => e.textContent));
+      if (texts[0] !== 'Jag bor i Utrecht' || texts[1] !== 'Hej! Vad roligt att höra.') {
+        errors.push('Onverwachte gesprekstekst: ' + JSON.stringify(texts));
+      }
+      if ((await page.$$eval('#micsel option', (o) => o.length)) < 1) errors.push('Geen microfoonkeuze');
+
+      if (errors.length) {
+        failed = true;
+        console.error('✗ herkenning op de server:\n  ' + errors.join('\n  '));
+      } else {
+        console.log('✓ herkenning op de server: opnemen, versturen, gespreksrondje werkt');
+      }
+      await context.close();
+    }
   } finally {
     await browser.close();
     server.close();
+    sttServer.close();
   }
   if (failed) process.exit(1);
 }

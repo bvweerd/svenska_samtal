@@ -173,3 +173,71 @@ test('POST /api/chat: API onbereikbaar wordt 502', async () => {
     console.error = origError;
   }
 });
+
+function withSttServer(fetchImpl, sttUrl, fn) {
+  const server = createServer({ apiKey: 'test-key', fetchImpl, sttUrl });
+  return new Promise((r) => server.listen(0, r)).then(async () => {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+      await fn(base);
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  });
+}
+
+const postAudio = (base, bytes, type = 'audio/webm;codecs=opus') =>
+  fetch(`${base}/api/stt`, { method: 'POST', headers: { 'content-type': type }, body: bytes });
+
+test('GET /api/config: zegt welke spraakherkenning aan staat', async () => {
+  await withSttServer(null, '', async (base) => {
+    assert.deepEqual(await (await fetch(base + '/api/config')).json(), { stt: 'browser' });
+  });
+  await withSttServer(null, 'http://stt:8000/transcribe', async (base) => {
+    assert.deepEqual(await (await fetch(base + '/api/config')).json(), { stt: 'server' });
+  });
+});
+
+test('POST /api/stt: zonder STT_URL 404', async () => {
+  await withSttServer(null, '', async (base) => {
+    assert.equal((await postAudio(base, Buffer.from('x'))).status, 404);
+  });
+});
+
+test('POST /api/stt: stuurt de opname door en geeft de tekst terug', async () => {
+  let call;
+  const fakeFetch = async (url, opts) => {
+    call = { url, opts };
+    return fakeResponse(200, { text: ' Hej, jag heter Bas. ' });
+  };
+  const audio = Buffer.from([1, 2, 3, 4, 5]);
+  await withSttServer(fakeFetch, 'http://stt:8000/transcribe', async (base) => {
+    const r = await postAudio(base, audio);
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { text: 'Hej, jag heter Bas.' });
+  });
+  assert.equal(call.url, 'http://stt:8000/transcribe');
+  assert.equal(call.opts.headers['content-type'], 'audio/webm;codecs=opus');
+  assert.deepEqual(Buffer.from(call.opts.body), audio);
+});
+
+test('POST /api/stt: lege opname 400, fout of onbereikbare dienst 502', async () => {
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    await withSttServer(async () => fakeResponse(400, { error: 'Kunde inte läsa ljudet' }), 'http://stt', async (base) => {
+      assert.equal((await postAudio(base, Buffer.alloc(0))).status, 400);
+      const r = await postAudio(base, Buffer.from('rommel'));
+      assert.equal(r.status, 502);
+      assert.equal((await r.json()).error, 'Kunde inte läsa ljudet');
+    });
+    const down = async () => {
+      throw new Error('ECONNREFUSED');
+    };
+    await withSttServer(down, 'http://stt', async (base) => {
+      assert.equal((await postAudio(base, Buffer.from('x'))).status, 502);
+    });
+  } finally {
+    console.error = origError;
+  }
+});

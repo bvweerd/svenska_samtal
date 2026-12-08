@@ -16,6 +16,7 @@
     }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0; font-family: system-ui, -apple-system, sans-serif;
     background: var(--bg); color: var(--fg);
@@ -46,6 +47,10 @@
   #status { color: var(--muted); font-size: .9rem; text-align: center; min-height: 1.2em; }
   #warn { color: #c62828; font-size: .85rem; text-align: center; }
   label { font-size: .85rem; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  select {
+    max-width: 230px; font-size: .85rem; padding: 3px 6px; border-radius: 8px;
+    background: var(--card); color: var(--fg); border: 1px solid var(--line);
+  }
   button.small {
     background: none; border: 1px solid var(--line); color: var(--fg);
     border-radius: 8px; padding: 4px 10px; font-size: .85rem;
@@ -65,6 +70,7 @@
     <div id="status">Tryck på mikrofonen och prata.</div>
     <div id="warn"></div>
     <label><input type="checkbox" id="auto" checked> Lyssna automatiskt efter svaret</label>
+    <label id="miclabel" hidden>Mikrofon <select id="micsel"><option value="">Standard</option></select></label>
   </footer>
 
 <script>
@@ -74,33 +80,63 @@
   const statusEl = document.getElementById('status');
   const warnEl = document.getElementById('warn');
   const autoEl = document.getElementById('auto');
+  const micLabel = document.getElementById('miclabel');
+  const micSel = document.getElementById('micsel');
   const IDLE_TEXT = 'Tryck på mikrofonen och prata.';
   // Zo lang mag je stil zijn voordat je beurt klaar is. De browser stopt uit zichzelf al bij een korte
   // pauze; daarom luisteren we doorlopend en stoppen we zelf na deze stilte (of als je op de knop drukt).
   const PAUSE_MS = 1500;
+  const NO_SPEECH_MS = 8000;  // niets gezegd: stoppen (alleen bij herkenning op de server)
+  const MAX_TURN_MS = 30000;  // langer opnemen heeft geen zin
 
   let history = [];
   let state = 'idle';
   let svVoice = null;
   let recognition = null;
+  let stopRecording = null;   // herkenning op de server: stopt de lopende opname (true = versturen)
+  let sttMode = SR ? 'browser' : 'none';
+  let voiceMissing = false;
 
-  // Zoek een Zweedse stem in de tekst-naar-spraak van het apparaat.
-  function pickVoice() {
-    const voices = speechSynthesis.getVoices();
-    svVoice = voices.find(v => v.lang.toLowerCase().replace('_', '-').startsWith('sv')) || null;
-    if (voices.length && !svVoice) {
+  // Instellingen alleen voor deze browser; mag ontbreken (privévenster, geblokkeerde opslag).
+  const load = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+  const save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+  function updateWarn() {
+    if (sttMode === 'none') {
+      warnEl.textContent = 'Taligenkänning stöds inte i den här webbläsaren. Använd Chrome.';
+    } else if (voiceMissing) {
       warnEl.textContent = 'Ingen svensk röst hittades. Installera svenska i telefonens text-till-tal-inställningar.';
     } else {
       warnEl.textContent = '';
     }
   }
+
+  // Vraag de server welke herkenning aan staat. 'server' = KB-Whisper: de pagina neemt zelf op en
+  // stuurt de opname naar de server. Dat werkt ook in Firefox en laat je de microfoon kiezen.
+  const ready = fetch('api/config')
+    .then((r) => r.json())
+    .then((c) => {
+      if (c.stt === 'server' && navigator.mediaDevices && window.MediaRecorder) {
+        sttMode = 'server';
+        micLabel.hidden = false;
+        fillMics();
+      }
+    })
+    .catch(() => {})
+    .then(updateWarn);
+
+  // Zoek een Zweedse stem in de tekst-naar-spraak van het apparaat.
+  function pickVoice() {
+    const voices = speechSynthesis.getVoices();
+    svVoice = voices.find(v => v.lang.toLowerCase().replace('_', '-').startsWith('sv')) || null;
+    voiceMissing = voices.length > 0 && !svVoice;
+    updateWarn();
+  }
   if ('speechSynthesis' in window) {
     pickVoice();
     speechSynthesis.onvoiceschanged = pickVoice;
   }
-  if (!SR) {
-    warnEl.textContent = 'Taligenkänning stöds inte i den här webbläsaren. Använd Chrome.';
-  }
+  updateWarn();
 
   function setState(s, text) {
     state = s;
@@ -117,7 +153,9 @@
     return d;
   }
 
-  function listen() {
+  async function listen() {
+    await ready;
+    if (sttMode === 'server') return listenServer();
     if (!SR) return;
     if ('speechSynthesis' in window) speechSynthesis.cancel();
 
@@ -170,6 +208,112 @@
     setState('listening', 'Lyssnar… (tryck för att sluta)');
   }
 
+  // Microfoons in de keuzelijst. Namen (en in Chrome ook de lijst) komen pas na toestemming.
+  async function fillMics() {
+    let devices = [];
+    try {
+      devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+    } catch {}
+    const wanted = micSel.value || load('mic');
+    micSel.innerHTML = '';
+    micSel.add(new Option('Standard', ''));
+    devices.forEach((d, i) => {
+      if (!d.deviceId || d.deviceId === 'default' || d.deviceId === 'communications') return;
+      micSel.add(new Option(d.label || 'Mikrofon ' + (i + 1), d.deviceId));
+    });
+    micSel.value = [...micSel.options].some((o) => o.value === wanted) ? wanted : '';
+  }
+  micSel.addEventListener('change', () => save('mic', micSel.value));
+  if (navigator.mediaDevices) navigator.mediaDevices.addEventListener?.('devicechange', () => {
+    if (sttMode === 'server') fillMics();
+  });
+
+  // Herkenning op de server: opnemen tot PAUSE_MS stilte na het praten, dan de opname versturen.
+  async function listenServer() {
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    let stream;
+    try {
+      const id = micSel.value;
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: true, noiseSuppression: true },
+      });
+    } catch (e) {
+      const blocked = e.name === 'NotAllowedError' || e.name === 'SecurityError';
+      setState('idle', blocked ? 'Mikrofonen är blockerad. Se README (HTTPS / Chrome-flagga).' : 'Ingen mikrofon: ' + e.message);
+      return;
+    }
+    fillMics();
+
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    const chunks = [];
+    const rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const stopped = new Promise((r) => (rec.onstop = r));
+    rec.start();
+
+    const t0 = performance.now();
+    let spoke = false;
+    let lastLoud = t0;
+    let floor = null;  // achtergrondgeluid: zakt meteen mee, stijgt maar langzaam
+    const timer = setInterval(() => {
+      analyser.getFloatTimeDomainData(samples);
+      let sum = 0;
+      for (const v of samples) sum += v * v;
+      const rms = Math.sqrt(sum / samples.length);
+      floor = floor === null || rms < floor ? rms : floor + (rms - floor) * 0.005;
+      const now = performance.now();
+      if (rms > Math.max(0.01, floor * 3)) {
+        spoke = true;
+        lastLoud = now;
+      }
+      // Laat zien dat de microfoon iets hoort: een rand om de knop die meebeweegt met het geluid.
+      mic.style.boxShadow = `0 0 0 ${Math.min(22, Math.round(rms * 300))}px rgba(198, 40, 40, .25)`;
+      if (spoke && now - lastLoud > PAUSE_MS) finish(true);
+      else if (!spoke && now - t0 > NO_SPEECH_MS) finish(false);
+      else if (now - t0 > MAX_TURN_MS) finish(true);
+    }, 50);
+
+    let finished = false;
+    async function finish(keep) {
+      if (finished) return;
+      finished = true;
+      stopRecording = null;
+      clearInterval(timer);
+      rec.stop();
+      await stopped;
+      stream.getTracks().forEach((t) => t.stop());
+      ctx.close();
+      mic.style.boxShadow = '';
+      if (!keep) { setState('idle', IDLE_TEXT); return; }
+
+      const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      setState('thinking', 'Skriver ut…');
+      const bubble = addMsg('…', 'user interim');
+      try {
+        const r = await fetch('api/stt', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'HTTP ' + r.status);
+        if (!data.text) {
+          bubble.remove();
+          setState('idle', 'Jag hörde inget. Försök igen.');
+          return;
+        }
+        bubble.classList.remove('interim');
+        bubble.textContent = data.text;
+        send(data.text);
+      } catch (err) {
+        bubble.remove();
+        setState('idle', 'Något gick fel: ' + err.message);
+      }
+    }
+    stopRecording = finish;
+    setState('listening', 'Lyssnar… (tryck när du är klar)');
+  }
+
   async function send(text) {
     history.push({ role: 'user', content: text });
     setState('thinking', 'Tänker…');
@@ -208,7 +352,7 @@
 
   mic.addEventListener('click', () => {
     if (state === 'listening') {
-      recognition.stop();
+      if (stopRecording) stopRecording(true); else if (recognition) recognition.stop();
     } else if (state === 'speaking') {
       setState('idle', IDLE_TEXT);
       speechSynthesis.cancel();
@@ -218,7 +362,8 @@
   });
 
   document.getElementById('reset').addEventListener('click', () => {
-    if (recognition && state === 'listening') recognition.abort();
+    if (stopRecording) stopRecording(false);
+    else if (recognition && state === 'listening') recognition.abort();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     history = [];
     log.innerHTML = '';

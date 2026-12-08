@@ -50,6 +50,34 @@ Wil je het ook buiten je eigen netwerk gebruiken, gebruik dan bijvoorbeeld Tails
 
 Hoor je geen of een verkeerde stem: ga op Android naar **Instellingen → Toegankelijkheid → Tekst-naar-spraak → Spraakservices van Google → Spraakgegevens installeren** en installeer **Svenska (Sverige)**. Op Windows: **Instellingen → Tijd en taal → Spraak → Stemmen toevoegen → Svenska**.
 
+## Spraakherkenning op je eigen server (KB-Whisper)
+
+Standaard doet de browser de spraakherkenning: snel, en je ziet je woorden al terwijl je praat, maar alleen goed
+in Chrome, en het geluid gaat naar Google. Je kunt de herkenning ook op je eigen pc laten doen met
+[KB-Whisper](https://huggingface.co/KBLab), een Whisper-model van de Zweedse Nationale Bibliotheek dat speciaal
+voor Zweeds is getraind. Dan:
+
+- staat de taal vast op Zweeds, dus geen Nederlandse uitschrijving van Zweedse zinnen;
+- werkt het ook in Firefox, en kies je de microfoon op de pagina zelf;
+- blijft het geluid op je eigen pc;
+- zie je je tekst pas als je klaar bent met praten, en duurt elke beurt een paar seconden langer.
+
+Aanzetten: haal in `.env` het `#` weg bij deze twee regels en start opnieuw met `docker compose up -d --build`.
+
+```
+COMPOSE_PROFILES=whisper
+STT_URL=http://stt:8000/transcribe
+```
+
+De eerste keer bouwen duurt een paar minuten: het model (ongeveer 150 MB) wordt dan gedownload. Er draait daarna
+een tweede container, `stt`, met maximaal 1,5 GB geheugen. Je bent klaar met praten na 1,5 seconde stilte; je kunt
+ook op de knop drukken.
+
+| Variabele | Standaard | Betekenis |
+|---|---|---|
+| `WHISPER_MODEL` | `base` | `small` is nauwkeuriger maar ongeveer drie keer zo traag (rond de 10 seconden per beurt op een gewone processor) |
+| `WHISPER_THREADS` | `0` (alle kernen) | Hoeveel processorkernen de herkenning mag gebruiken |
+
 ## Instellingen (.env)
 
 | Variabele | Standaard | Betekenis |
@@ -57,6 +85,7 @@ Hoor je geen of een verkeerde stem: ga op Android naar **Instellingen → Toegan
 | `MODEL` | `claude-haiku-5-5` | Welk Claude-model wordt gebruikt |
 | `MAX_TOKENS` | `300` | Maximale lengte van één antwoord |
 | `MAX_HISTORY` | `40` | Hoeveel berichten van het gesprek worden meegestuurd (houdt de kosten laag) |
+| `STT_URL` | leeg | Adres van de Whisper-dienst; leeg = herkenning van de browser (zie hierboven) |
 | `SYSTEM_PROMPT` | leraar Zweeds (in `server.js`) | Vervangt de hele instructie, bijvoorbeeld voor een vast onderwerp |
 
 ## Let op

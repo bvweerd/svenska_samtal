@@ -10,6 +10,9 @@ const API_KEY = process.env.ANTHROPIC_API_KEY;
 const MODEL = process.env.MODEL || 'claude-haiku-5-5';
 const MAX_TOKENS = parseInt(process.env.MAX_TOKENS || '300', 10);
 const MAX_HISTORY = parseInt(process.env.MAX_HISTORY || '40', 10);
+// Optioneel: spraakherkenning op de eigen server (KB-Whisper, zie stt/). Leeg = herkenning van de browser.
+const STT_URL = process.env.STT_URL || '';
+const MAX_AUDIO = 10_000_000;
 // Standaardinstructie: een leraar Zweeds die het gesprek gaande houdt, fouten verbetert door de zin van de
 // leerling goed te herhalen (geen uitleg) en zich aanpast aan het niveau. Te vervangen met SYSTEM_PROMPT in .env.
 const TEACHER_PROMPT = [
@@ -52,7 +55,7 @@ function json(res, status, obj) {
   res.end(JSON.stringify(obj));
 }
 
-function readBody(req, limit = 200000) {
+function readRaw(req, limit = 200000) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
@@ -65,10 +68,12 @@ function readBody(req, limit = 200000) {
         chunks.push(c);
       }
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
 }
+
+const readBody = async (req) => (await readRaw(req)).toString('utf8');
 
 // Houd alleen geldige berichten over en beperk de lengte van het gesprek (scheelt kosten).
 function cleanMessages(input) {
@@ -88,13 +93,46 @@ function cleanMessages(input) {
   return trimmed;
 }
 
-function createServer({ apiKey = API_KEY, fetchImpl = (...a) => fetch(...a) } = {}) {
+function createServer({ apiKey = API_KEY, fetchImpl = (...a) => fetch(...a), sttUrl = STT_URL } = {}) {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
 
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end(indexHtml);
+    }
+
+    // Welke spraakherkenning de pagina moet gebruiken: 'server' (KB-Whisper) of 'browser'.
+    if (req.method === 'GET' && url.pathname === '/api/config') {
+      return json(res, 200, { stt: sttUrl ? 'server' : 'browser' });
+    }
+
+    // Opname van de pagina doorsturen naar de Whisper-dienst en de herkende tekst teruggeven.
+    if (req.method === 'POST' && url.pathname === '/api/stt') {
+      if (!sttUrl) return json(res, 404, { error: 'Taligenkänning på servern är inte påslagen' });
+      let audio;
+      try {
+        audio = await readRaw(req, MAX_AUDIO);
+      } catch {
+        return json(res, 413, { error: 'Inspelningen är för lång' });
+      }
+      if (!audio.length) return json(res, 400, { error: 'Ingen inspelning' });
+      try {
+        const r = await fetchImpl(sttUrl, {
+          method: 'POST',
+          headers: { 'content-type': req.headers['content-type'] || 'application/octet-stream' },
+          body: audio,
+        });
+        const data = await r.json();
+        if (!r.ok) {
+          console.error('STT-fout', r.status, data && data.error);
+          return json(res, 502, { error: (data && data.error) || 'Taligenkänningen svarade inte' });
+        }
+        return json(res, 200, { text: String(data.text || '').trim() });
+      } catch (err) {
+        console.error('STT onbereikbaar:', err.message);
+        return json(res, 502, { error: 'Kunde inte nå taligenkänningen' });
+      }
     }
 
     if (req.method === 'POST' && url.pathname === '/api/chat') {
@@ -165,5 +203,7 @@ if (require.main === module) {
     console.error('ANTHROPIC_API_KEY ontbreekt. Vul hem in het .env-bestand in.');
     process.exit(1);
   }
-  createServer().listen(PORT, () => console.log(`Svensk röstchatt draait op http://localhost:${PORT}`));
+  createServer().listen(PORT, () =>
+    console.log(`Svensk röstchatt draait op http://localhost:${PORT} (spraakherkenning: ${STT_URL ? 'KB-Whisper' : 'browser'})`)
+  );
 }

@@ -5,3 +5,17 @@ services:
       - "8091:8091"
     env_file: .env
     restart: unless-stopped
+
+  # Optioneel: spraakherkenning op de eigen server met KB-Whisper in plaats van die van de browser.
+  # Aanzetten met COMPOSE_PROFILES=whisper en STT_URL=http://stt:8000/transcribe in .env (zie README).
+  stt:
+    build:
+      context: .
+      dockerfile: stt/Dockerfile
+      args:
+        WHISPER_MODEL: ${WHISPER_MODEL:-base}
+    profiles: [whisper]
+    environment:
+      WHISPER_THREADS: ${WHISPER_THREADS:-0}
+    mem_limit: 1500m
+    restart: unless-stopped
