@@ -285,7 +285,10 @@
     ctx.createMediaStreamSource(stream).connect(analyser);
     const samples = new Float32Array(analyser.fftSize);
     const chunks = [];
-    const rec = new MediaRecorder(stream);
+    // Kies het formaat zelf: Firefox geeft anders geen mimeType door en levert ogg dat OpenAI weigert.
+    const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4']
+      .find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+    const rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     const stopped = new Promise((r) => (rec.onstop = r));
     rec.start();
@@ -325,7 +328,7 @@
       mic.style.boxShadow = '';
       if (!keep) { setState('idle', IDLE_TEXT); return; }
 
-      const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      const blob = new Blob(chunks, { type: rec.mimeType || mimeType || (chunks[0] && chunks[0].type) || 'audio/webm' });
       setState('thinking', 'Skriver ut…');
       const bubble = addMsg('…', 'user interim');
       try {
