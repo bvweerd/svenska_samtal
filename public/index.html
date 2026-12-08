@@ -75,6 +75,9 @@
   const warnEl = document.getElementById('warn');
   const autoEl = document.getElementById('auto');
   const IDLE_TEXT = 'Tryck på mikrofonen och prata.';
+  // Zo lang mag je stil zijn voordat je beurt klaar is. De browser stopt uit zichzelf al bij een korte
+  // pauze; daarom luisteren we doorlopend en stoppen we zelf na deze stilte (of als je op de knop drukt).
+  const PAUSE_MS = 2500;
 
   let history = [];
   let state = 'idle';
@@ -121,12 +124,15 @@
     recognition = new SR();
     recognition.lang = 'sv-SE';
     recognition.interimResults = true;
-    recognition.continuous = false;
+    recognition.continuous = true;
 
     let finalText = '';
     let bubble = null;
+    let pauseTimer = null;
 
     recognition.onresult = (e) => {
+      clearTimeout(pauseTimer);
+      pauseTimer = setTimeout(() => recognition.stop(), PAUSE_MS);
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const t = e.results[i][0].transcript;
@@ -148,6 +154,7 @@
     };
 
     recognition.onend = () => {
+      clearTimeout(pauseTimer);
       const text = finalText.trim();
       if (text) {
         bubble.classList.remove('interim');
