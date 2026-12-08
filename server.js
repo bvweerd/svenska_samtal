@@ -27,6 +27,13 @@ const TEACHER_PROMPT = [
   '- Om meningen är korrekt, svara bara naturligt.',
   '- Håll samtalet igång: svara kort, oftast en till tre meningar, och avsluta oftast med en fråga som är lätt',
   '  att svara på.',
+  '- Variera samtalet. Stanna inte länge vid samma ämne: efter tre eller fyra repliker om samma sak, byt',
+  '  naturligt till något nytt. Om eleven tydligt vill prata mer om något, fortsätt med det.',
+  '- Ta själv initiativ till nya ämnen och variera mellan dem, till exempel mat, resor, arbete, familj, fritid,',
+  '  väder och årstider, boende, Sverige och svensk kultur, minnen, planer och vardagliga situationer som att',
+  '  handla eller gå till läkaren. Knyt gärna an till något eleven har berättat tidigare.',
+  '- Variera också frågorna: inte bara frågor om fakta, utan också om åsikter, erfarenheter, planer och',
+  '  jämförelser mellan Nederländerna och Sverige.',
   '- Anpassa dig efter elevens nivå. Börja enkelt. Lyssna på hur eleven pratar och lägg dig på samma nivå eller',
   '  lite över: korta meningar och vanliga ord för en nybörjare, mer varierat språk när eleven klarar det. Gör',
   '  det svårare när eleven svarar säkert, och enklare när eleven verkar osäker.',
@@ -109,7 +116,15 @@ function createServer({ apiKey = API_KEY, fetchImpl = (...a) => fetch(...a) } = 
             'anthropic-version': '2023-06-01',
             'content-type': 'application/json',
           },
-          body: JSON.stringify({ model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, messages }),
+          // Denken uit: Haiku 5.5 denkt standaard na, en die denktokens tellen mee voor MAX_TOKENS. Bij onduidelijke
+          // invoer van de spraakherkenning ging soms het hele budget op aan denken en bleef er geen antwoord over.
+          body: JSON.stringify({
+            model: MODEL,
+            max_tokens: MAX_TOKENS,
+            thinking: { type: 'disabled' },
+            system: SYSTEM,
+            messages,
+          }),
         });
         const data = await r.json();
 
@@ -125,7 +140,11 @@ function createServer({ apiKey = API_KEY, fetchImpl = (...a) => fetch(...a) } = 
           .trim();
 
         if (data.usage) {
-          console.log(`tokens in=${data.usage.input_tokens} out=${data.usage.output_tokens}`);
+          console.log(`tokens in=${data.usage.input_tokens} out=${data.usage.output_tokens} stop=${data.stop_reason}`);
+        }
+        if (!text) {
+          console.error('Leeg antwoord, stop_reason', data.stop_reason);
+          return json(res, 502, { error: 'Inget svar från Claude, försök igen' });
         }
         return json(res, 200, { text });
       } catch (err) {
