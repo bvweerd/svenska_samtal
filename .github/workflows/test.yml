@@ -1,0 +1,54 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Alleen lezen: de tests schrijven niets naar de repo.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # Server: berichtenfilter en routes, met een nep-API (geen sleutel of kosten nodig).
+      - run: npm test
+      # Rooktest in een browser (telefoonformaat, licht en donker). Playwright staat niet in
+      # package.json; hier wordt het alleen voor deze stap geïnstalleerd.
+      - name: Rooktest
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+          npm run smoke
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Zoals in de README: .env uit .env.example, dan docker compose. De container moet de pagina geven
+      # (met een nepsleutel, zonder API-aanroep).
+      - name: Starten met docker compose
+        run: |
+          sed 's/^ANTHROPIC_API_KEY=.*/ANTHROPIC_API_KEY=ci-test/' .env.example > .env
+          docker compose up -d --build
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8091/ > /dev/null && break
+            sleep 1
+          done
+          curl -fsS http://localhost:8091/ | grep -q "Svensk röstchatt"
+      - name: Containerlog
+        if: always()
+        run: docker compose logs || true
+      - name: Stoppen
+        if: always()
+        run: docker compose down || true
