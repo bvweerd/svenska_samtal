@@ -1,0 +1,16 @@
+{
+  "name": "svenska-samtal",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Zweedse spraakchat met Claude: Zweeds praten in Chrome, Claude antwoordt en de stem van het apparaat leest voor.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "smoke": "node scripts/smoke.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "SEE LICENSE IN LICENSE"
+}

@@ -55,3 +55,24 @@ Hoor je geen of een verkeerde stem: ga op Android naar **Instellingen → Toegan
 
 - Zet poort 3000 **niet** open naar internet: iedereen die de pagina kan bereiken, gebruikt jouw API-sleutel.
 - De gespreksgeschiedenis staat alleen in je browser. "Nytt samtal" begint opnieuw.
+
+## Ontwikkelen
+
+Zonder Docker draaien kan ook, met Node 22 of nieuwer (geen packages nodig):
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-... npm start   # server op http://localhost:3000
+npm test                                 # server: berichtenfilter en routes, met een nep-API
+npm run smoke                            # pagina in Chromium (telefoonformaat, licht en donker); vraagt Playwright
+```
+
+Elke pull request en elke push naar `main` draait via GitHub Actions de tests, de rooktest en een Docker-build
+(`.github/workflows/test.yml`). Daarvoor is geen API-sleutel nodig.
+
+Zie ook [Svenska övningar](https://github.com/bvweerd/svenska_ovningar) (A1–A2) en
+[Svenska övningar B](https://github.com/bvweerd/svenska_ovningar_b) (B1–B2).
+
+## Licentie
+
+De broncode is eigendom van de maker en is gepubliceerd om te lezen; gebruik, kopiëren of hosten mag alleen
+met toestemming. Zie [LICENSE](LICENSE).

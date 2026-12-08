@@ -16,11 +16,6 @@ const SYSTEM =
     'Det här är ett talat samtal: svara kort och naturligt, oftast en till tre meningar, ' +
     'utan markdown, listor, emojis eller rubriker.';
 
-if (!API_KEY) {
-  console.error('ANTHROPIC_API_KEY ontbreekt. Vul hem in het .env-bestand in.');
-  process.exit(1);
-}
-
 const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
 
 function json(res, status, obj) {
@@ -64,60 +59,70 @@ function cleanMessages(input) {
   return trimmed;
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+function createServer({ apiKey = API_KEY, fetchImpl = (...a) => fetch(...a) } = {}) {
+  return http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
 
-  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(indexHtml);
-  }
-
-  if (req.method === 'POST' && url.pathname === '/api/chat') {
-    let body;
-    try {
-      body = JSON.parse(await readBody(req));
-    } catch {
-      return json(res, 400, { error: 'Ogiltig förfrågan' });
+    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(indexHtml);
     }
 
-    const messages = cleanMessages(body.messages);
-    if (!messages) return json(res, 400, { error: 'Ogiltiga meddelanden' });
-
-    try {
-      const r = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'x-api-key': API_KEY,
-          'anthropic-version': '2023-06-01',
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({ model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, messages }),
-      });
-      const data = await r.json();
-
-      if (!r.ok) {
-        console.error('API-fout', r.status, JSON.stringify(data));
-        return json(res, 502, { error: (data && data.error && data.error.message) || 'API-fel ' + r.status });
+    if (req.method === 'POST' && url.pathname === '/api/chat') {
+      let body;
+      try {
+        body = JSON.parse(await readBody(req));
+      } catch {
+        return json(res, 400, { error: 'Ogiltig förfrågan' });
       }
 
-      const text = (data.content || [])
-        .filter((b) => b.type === 'text')
-        .map((b) => b.text)
-        .join(' ')
-        .trim();
+      const messages = cleanMessages(body.messages);
+      if (!messages) return json(res, 400, { error: 'Ogiltiga meddelanden' });
 
-      if (data.usage) {
-        console.log(`tokens in=${data.usage.input_tokens} out=${data.usage.output_tokens}`);
+      try {
+        const r = await fetchImpl('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, messages }),
+        });
+        const data = await r.json();
+
+        if (!r.ok) {
+          console.error('API-fout', r.status, JSON.stringify(data));
+          return json(res, 502, { error: (data && data.error && data.error.message) || 'API-fel ' + r.status });
+        }
+
+        const text = (data.content || [])
+          .filter((b) => b.type === 'text')
+          .map((b) => b.text)
+          .join(' ')
+          .trim();
+
+        if (data.usage) {
+          console.log(`tokens in=${data.usage.input_tokens} out=${data.usage.output_tokens}`);
+        }
+        return json(res, 200, { text });
+      } catch (err) {
+        console.error(err);
+        return json(res, 502, { error: 'Kunde inte nå Claude API' });
       }
-      return json(res, 200, { text });
-    } catch (err) {
-      console.error(err);
-      return json(res, 502, { error: 'Kunde inte nå Claude API' });
     }
+
+    res.writeHead(404);
+    res.end('Not found');
+  });
+}
+
+module.exports = { createServer, cleanMessages, MODEL, SYSTEM };
+
+if (require.main === module) {
+  if (!API_KEY) {
+    console.error('ANTHROPIC_API_KEY ontbreekt. Vul hem in het .env-bestand in.');
+    process.exit(1);
   }
-
-  res.writeHead(404);
-  res.end('Not found');
-});
-
-server.listen(PORT, () => console.log(`Svensk röstchatt draait op http://localhost:${PORT}`));
+  createServer().listen(PORT, () => console.log(`Svensk röstchatt draait op http://localhost:${PORT}`));
+}
