@@ -66,7 +66,7 @@ npm test                                 # server: berichtenfilter en routes, me
 npm run smoke                            # pagina in Chromium (telefoonformaat, licht en donker); vraagt Playwright
 ```
 
-Elke pull request en elke push naar `main` draait via GitHub Actions de tests, de rooktest en een Docker-build
+Elke pull request en elke push naar `main` draait via GitHub Actions de tests, de rooktest en een start met `docker compose`
 (`.github/workflows/test.yml`). Daarvoor is geen API-sleutel nodig.
 
 Zie ook [Svenska övningar](https://github.com/bvweerd/svenska_ovningar) (A1–A2) en

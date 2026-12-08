@@ -35,11 +35,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # De image moet bouwen en de container moet de pagina geven (met een nepsleutel, zonder API-aanroep).
-      - name: Image bouwen en starten
+      # Zoals in de README: .env uit .env.example, dan docker compose. De container moet de pagina geven
+      # (met een nepsleutel, zonder API-aanroep).
+      - name: Starten met docker compose
         run: |
-          docker build -t svenska-samtal .
-          docker run -d --name samtal -p 3000:3000 -e ANTHROPIC_API_KEY=ci-test svenska-samtal
+          sed 's/^ANTHROPIC_API_KEY=.*/ANTHROPIC_API_KEY=ci-test/' .env.example > .env
+          docker compose up -d --build
           for i in $(seq 1 30); do
             curl -fsS http://localhost:3000/ > /dev/null && break
             sleep 1
@@ -47,4 +48,7 @@ jobs:
           curl -fsS http://localhost:3000/ | grep -q "Svensk röstchatt"
       - name: Containerlog
         if: always()
-        run: docker logs samtal || true
+        run: docker compose logs || true
+      - name: Stoppen
+        if: always()
+        run: docker compose down || true

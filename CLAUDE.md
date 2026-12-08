@@ -22,6 +22,6 @@ De spelregels van de oefensites (geen AI, geen spreken) gelden hier niet: dit pr
 ## Controleren en opleveren
 
 1. `npm test` (server, met nep-API) en `npm run smoke` (pagina in Chromium, telefoonformaat, licht en donker).
-2. Docker gewijzigd: `docker build` en de container starten met een nepsleutel.
+2. Docker gewijzigd: `docker compose up -d --build` met een nepsleutel in `.env` (CI doet hetzelfde).
 3. Werk op een eigen branch. **Controleer vóór elke commit met `git branch --show-current` in welke branch je
    zit.** Alleen naar `main` pushen als de eigenaar dat vraagt.
