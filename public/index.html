@@ -46,6 +46,8 @@
   @keyframes pulse { 50% { transform: scale(1.08); } }
   #status { color: var(--muted); font-size: .9rem; text-align: center; min-height: 1.2em; }
   #warn { color: #c62828; font-size: .85rem; text-align: center; }
+  .settings { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; }
+  input[type=range] { width: 110px; }
   label { font-size: .85rem; color: var(--muted); display: flex; gap: 6px; align-items: center; }
   select {
     max-width: 230px; font-size: .85rem; padding: 3px 6px; border-radius: 8px;
@@ -70,7 +72,11 @@
     <div id="status">Tryck på mikrofonen och prata.</div>
     <div id="warn"></div>
     <label><input type="checkbox" id="auto" checked> Lyssna automatiskt efter svaret</label>
-    <label id="miclabel" hidden>Mikrofon <select id="micsel"><option value="">Standard</option></select></label>
+    <div class="settings">
+      <label id="miclabel" hidden>Mikrofon <select id="micsel"><option value="">Standard</option></select></label>
+      <label id="voicelabel" hidden>Röst <select id="voicesel"></select></label>
+      <label>Tempo <input type="range" id="rate" min="0.6" max="1.4" step="0.05" value="1"> <span id="ratev">1,00×</span></label>
+    </div>
   </footer>
 
 <script>
@@ -82,6 +88,10 @@
   const autoEl = document.getElementById('auto');
   const micLabel = document.getElementById('miclabel');
   const micSel = document.getElementById('micsel');
+  const voiceLabel = document.getElementById('voicelabel');
+  const voiceSel = document.getElementById('voicesel');
+  const rateEl = document.getElementById('rate');
+  const rateV = document.getElementById('ratev');
   const IDLE_TEXT = 'Tryck på mikrofonen och prata.';
   // Zo lang mag je stil zijn voordat je beurt klaar is. De browser stopt uit zichzelf al bij een korte
   // pauze; daarom luisteren we doorlopend en stoppen we zelf na deze stilte (of als je op de knop drukt).
@@ -125,13 +135,35 @@
     .catch(() => {})
     .then(updateWarn);
 
-  // Zoek een Zweedse stem in de tekst-naar-spraak van het apparaat.
+  // Zweedse stemmen van het apparaat in de keuzelijst; de gekozen stem wordt in deze browser onthouden.
+  let svVoices = [];
   function pickVoice() {
     const voices = speechSynthesis.getVoices();
-    svVoice = voices.find(v => v.lang.toLowerCase().replace('_', '-').startsWith('sv')) || null;
+    svVoices = voices.filter(v => v.lang.toLowerCase().replace('_', '-').startsWith('sv'));
+    const wanted = voiceSel.value || load('voice');
+    voiceSel.innerHTML = '';
+    svVoices.forEach((v) => voiceSel.add(new Option(v.name.replace(/^(Microsoft|Google)\s+/, ''), v.voiceURI)));
+    if (svVoices.some((v) => v.voiceURI === wanted)) voiceSel.value = wanted;
+    svVoice = svVoices.find((v) => v.voiceURI === voiceSel.value) || svVoices[0] || null;
+    voiceLabel.hidden = svVoices.length === 0;
     voiceMissing = voices.length > 0 && !svVoice;
     updateWarn();
   }
+  voiceSel.addEventListener('change', () => {
+    save('voice', voiceSel.value);
+    svVoice = svVoices.find((v) => v.voiceURI === voiceSel.value) || svVoice;
+    if (state === 'idle') speak('Hej! Så här låter jag.', true);
+  });
+
+  // Tempo van het voorlezen, ook onthouden in deze browser.
+  function showRate() { rateV.textContent = Number(rateEl.value).toFixed(2).replace('.', ',') + '×'; }
+  rateEl.value = load('rate') || '1';
+  showRate();
+  rateEl.addEventListener('input', showRate);
+  rateEl.addEventListener('change', () => {
+    save('rate', rateEl.value);
+    if (state === 'idle') speak('Hej! Så här fort pratar jag.', true);
+  });
   if ('speechSynthesis' in window) {
     pickVoice();
     speechSynthesis.onvoiceschanged = pickVoice;
@@ -334,11 +366,15 @@
     }
   }
 
-  function speak(text) {
-    if (!('speechSynthesis' in window) || !text) { afterSpeak(true); return; }
+  // preview = proefzinnetje na het kiezen van een stem of tempo: niet daarna gaan luisteren.
+  function speak(text, preview) {
+    if (!('speechSynthesis' in window) || !text) { if (!preview) afterSpeak(true); return; }
+    if (preview) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'sv-SE';
+    u.rate = Number(rateEl.value) || 1;
     if (svVoice) u.voice = svVoice;
+    if (preview) { speechSynthesis.speak(u); return; }
     u.onend = () => afterSpeak();
     u.onerror = () => afterSpeak();
     setState('speaking', 'Pratar… (tryck för att avbryta)');
