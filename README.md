@@ -2,6 +2,14 @@
 
 Een eenvoudige Zweedse spraakchat met Claude (Haiku 5.5). Je praat Zweeds in Chrome, de pagina zet dat om naar tekst, Claude antwoordt in het Zweeds en de stem van je apparaat leest het antwoord voor.
 
+Claude praat als een leraar Zweeds. Zeg je iets niet helemaal goed, dan neemt hij jouw zin in goede vorm over in
+zijn antwoord, zonder uitleg, en gaat het gesprek gewoon door. Hij past zich aan je niveau aan: eenvoudig als je
+twijfelt, moeilijker als het goed gaat. Kom je er niet uit, zeg het dan in het Nederlands; dan krijg je een korte
+Zweedse zin die je kunt gebruiken.
+
+Let op: de spraakherkenning maakt van wat je zegt vaak al correct Zweeds. Een uitspraakfout of een klein
+grammaticafoutje kan daardoor al verdwenen zijn voordat Claude je zin ziet.
+
 ## Wat je nodig hebt
 
 - Een Windows-computer met **Docker Desktop**
@@ -49,7 +57,7 @@ Hoor je geen of een verkeerde stem: ga op Android naar **Instellingen → Toegan
 | `MODEL` | `claude-haiku-5-5` | Welk Claude-model wordt gebruikt |
 | `MAX_TOKENS` | `300` | Maximale lengte van één antwoord |
 | `MAX_HISTORY` | `40` | Hoeveel berichten van het gesprek worden meegestuurd (houdt de kosten laag) |
-| `SYSTEM_PROMPT` | Zweedse gespreksinstructie | Pas aan als je bijvoorbeeld een strenge taaldocent wilt |
+| `SYSTEM_PROMPT` | leraar Zweeds (in `server.js`) | Vervangt de hele instructie, bijvoorbeeld voor een vast onderwerp |
 
 ## Let op
 

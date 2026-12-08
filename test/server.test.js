@@ -71,6 +71,15 @@ test('cleanMessages: lange berichten en lange gesprekken worden ingekort', () =>
   assert.equal(out.at(-1).content, 'laatste');
 });
 
+test('standaardinstructie: leraar Zweeds, verbeteren zonder uitleg, niveau aanpassen', () => {
+  const { SYSTEM } = require('../server.js');
+  assert.match(SYSTEM, /lärare i svenska/);
+  assert.match(SYSTEM, /upprepa elevens mening i korrekt form/);
+  assert.match(SYSTEM, /Förklara inte grammatik/);
+  assert.match(SYSTEM, /Anpassa dig efter elevens nivå/);
+  assert.match(SYSTEM, /nederländska/);
+});
+
 test('GET / geeft de pagina', async () => {
   await withServer(null, async (base) => {
     const r = await fetch(base + '/');
