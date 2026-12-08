@@ -7,6 +7,7 @@ De herkende tekst wordt niet gelogd, alleen de grootte en de duur.
 import io
 import json
 import os
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,7 +31,9 @@ def herken(audio):
     # Taal vast op Zweeds. VAD knipt stiltes weg, zodat Whisper daar geen zinnen gaat verzinnen.
     segmenten, _ = model.transcribe(audio, language="sv", beam_size=1, condition_on_previous_text=False,
                                     vad_filter=True, suppress_tokens=GEEN_CIJFERS)
-    return " ".join(s.text.strip() for s in segmenten).strip()
+    tekst = " ".join(s.text.strip() for s in segmenten).strip()
+    # Met de cijfers verboden begint de tekst soms met een los leesteken ("! Bram vaknar ..."): weghalen.
+    return re.sub(r"^\W+", "", tekst)
 
 
 class Handler(BaseHTTPRequestHandler):
