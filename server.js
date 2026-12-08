@@ -28,10 +28,8 @@ function sttRequest({ openaiKey, sttModel, sttUrl }, audio, contentType, prompt 
     const form = new FormData();
     form.append('model', sttModel);
     form.append('file', new Blob([audio], { type }), 'opname.' + (AUDIO_EXT[type] || 'webm'));
-    // gpt-transcribe neemt een lijst talen; de oudere modellen één taal. Nederlands erbij zodat een
-    // Nederlands woord tussendoor als Nederlands wordt uitgeschreven in plaats van als Zweedse onzin.
-    if (sttModel === 'gpt-transcribe') ['sv', 'nl'].forEach((l) => form.append('languages[]', l));
-    else form.append('language', 'sv');
+    // gpt-transcribe neemt een lijst talen; de oudere modellen één taal.
+    form.append(sttModel === 'gpt-transcribe' ? 'languages[]' : 'language', 'sv');
     // Claudes laatste vraag als context: houdt de herkenning bij het Zweeds en bij de woorden van het gesprek.
     if (prompt) form.append('prompt', prompt);
     return {

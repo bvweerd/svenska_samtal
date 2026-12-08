@@ -263,7 +263,7 @@ test('POST /api/stt met OPENAI_API_KEY: stuurt de opname naar OpenAI, Zweeds, sl
   assert.equal(call.opts.headers.authorization, 'Bearer sk-openai-test');
   const form = call.opts.body;
   assert.equal(form.get('model'), 'gpt-transcribe');
-  assert.deepEqual(form.getAll('languages[]'), ['sv', 'nl']);
+  assert.equal(form.get('languages[]'), 'sv');
   const file = form.get('file');
   assert.equal(file.name, 'opname.ogg');
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), Buffer.from([9, 8, 7]));

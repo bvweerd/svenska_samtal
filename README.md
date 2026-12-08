@@ -92,9 +92,7 @@ vrouwenstem is, hangt af van wat er geïnstalleerd is: Windows heeft bijvoorbeel
 Standaard doet de browser de spraakherkenning: snel, en je ziet je woorden al terwijl je praat. Maar het werkt
 alleen goed in Chrome, het geluid gaat naar Google, en Zweeds met een Nederlands accent wordt vaak verkeerd
 uitgeschreven. De server kan het ook doen. De pagina neemt dan zelf op en stuurt de opname naar de server. Dat
-werkt ook in Firefox, je kiest de microfoon op de pagina, en de herkenning verwacht Zweeds. Bij OpenAI mag er
-Nederlands tussendoor: dat wordt dan als Nederlands uitgeschreven, en Claudes laatste vraag gaat als context mee.
-Je bent klaar met
+werkt ook in Firefox, je kiest de microfoon op de pagina, en de taal staat vast op Zweeds. Je bent klaar met
 praten na 1,5 seconde stilte, of als je op de knop drukt. Je ziet je tekst wel pas als je klaar bent.
 
 Er zijn twee manieren. Gemeten op 29 opnames van een Nederlandse leerling (1261 woorden):
