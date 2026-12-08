@@ -31,11 +31,43 @@ grammaticafoutje kan daardoor al verdwenen zijn voordat Claude je zin ziet.
    ```
 4. Open in Chrome op de pc: **http://localhost:8091**, geef toestemming voor de microfoon en druk op de knop.
 
+Op de pc kun je ook de **spatiebalk** gebruiken om de opname te starten en te stoppen, net als de knop.
+
 Stoppen: `docker compose down`. Kosten per beurt bekijken: `docker compose logs -f`.
 
-## Gebruiken op je Android-telefoon
+## Gebruiken op je telefoon of een andere computer
 
-Chrome geeft de microfoon alleen vrij op `localhost` of via HTTPS. Voor gebruik thuis op je wifi is dit de snelste route:
+Browsers geven de microfoon alleen vrij op `localhost` of via HTTPS. Op een ander apparaat dan de pc zelf heb je
+dus HTTPS nodig (hieronder), of een Chrome-instelling (daaronder).
+
+### Met HTTPS (aangeraden)
+
+Er draait dan een extra container, `caddy`, die de pagina via HTTPS aanbiedt met een eigen certificaat. Zet in
+`.env` (met het IP-adres van je pc, zie `ipconfig`):
+
+```
+COMPOSE_PROFILES=https
+SITE_ADRESSEN=https://192.168.1.20:8444, https://localhost:8444
+DEFAULT_SNI=192.168.1.20
+```
+
+Gebruik je ook KB-Whisper, zet dan beide profielen: `COMPOSE_PROFILES=https,whisper`. Start opnieuw met
+`docker compose up -d` en open `https://192.168.1.20:8444`.
+
+Je apparaten kennen dit certificaat nog niet en geven eerst een waarschuwing. Installeer daarom één keer het
+rootcertificaat `data/caddy/caddy/pki/authorities/local/root.crt` (verschijnt na de eerste start) op elk apparaat:
+
+- **Windows:** dubbelklik op `root.crt` → **Certificaat installeren** → **Lokale computer** → **Alle certificaten
+  in het onderstaande archief opslaan** → **Vertrouwde basiscertificeringsinstanties**. Herstart de browser.
+  Firefox gebruikt de Windows-certificaten als `security.enterprise_roots.enabled` in `about:config` aan staat.
+- **Android:** zet `root.crt` op de telefoon en installeer het via **Instellingen → Beveiliging → Meer
+  beveiligingsinstellingen → Certificaat installeren → CA-certificaat**.
+
+Bewaar `data/` goed: met de sleutel daarin kan iemand certificaten maken die je apparaten vertrouwen.
+
+### Met een Chrome-instelling
+
+Voor gebruik thuis op je wifi kan het ook zonder HTTPS, alleen in Chrome:
 
 1. Zoek het IP-adres van je pc: typ `ipconfig` in PowerShell en kijk bij **IPv4-adres** (bijv. `192.168.1.20`).
 2. Open op je telefoon in Chrome: `chrome://flags/#unsafely-treat-insecure-origin-as-secure`
@@ -50,6 +82,61 @@ Wil je het ook buiten je eigen netwerk gebruiken, gebruik dan bijvoorbeeld Tails
 
 Hoor je geen of een verkeerde stem: ga op Android naar **Instellingen → Toegankelijkheid → Tekst-naar-spraak → Spraakservices van Google → Spraakgegevens installeren** en installeer **Svenska (Sverige)**. Op Windows: **Instellingen → Tijd en taal → Spraak → Stemmen toevoegen → Svenska**.
 
+Onder de knop kies je de stem (alle Zweedse stemmen die op je apparaat staan) en het tempo van het voorlezen.
+Na het kiezen hoor je een proefzinnetje; je keuze wordt in je browser onthouden. Of het een mannen- of
+vrouwenstem is, hangt af van wat er geïnstalleerd is: Windows heeft bijvoorbeeld **Bengt** (man), Chrome voegt
+**Google svenska** (vrouw) toe, en Edge heeft meer natuurlijke Zweedse stemmen.
+
+## Betere spraakherkenning op de server
+
+Standaard doet de browser de spraakherkenning: snel, en je ziet je woorden al terwijl je praat. Maar het werkt
+alleen goed in Chrome, het geluid gaat naar Google, en Zweeds met een Nederlands accent wordt vaak verkeerd
+uitgeschreven. De server kan het ook doen. De pagina neemt dan zelf op en stuurt de opname naar de server. Dat
+werkt ook in Firefox, je kiest de microfoon op de pagina, en de taal staat vast op Zweeds. Je bent klaar met
+praten na 1,5 seconde stilte, of als je op de knop drukt. Je ziet je tekst wel pas als je klaar bent.
+
+Er zijn twee manieren. Gemeten op 29 opnames van een Nederlandse leerling (1261 woorden):
+
+| | Woorden fout | Tijd per beurt | Kosten |
+|---|---|---|---|
+| **OpenAI `gpt-transcribe`** (aangeraden) | 15% | ongeveer 1 seconde | $0,0045 per minuut praten |
+| KB-Whisper `base`, op je eigen pc | 23% | ongeveer 3 seconden | gratis |
+| KB-Whisper `small`, op je eigen pc | 16% | ongeveer 10 seconden | gratis |
+
+OpenAI schrijft op wat je zegt (ook "dom" voor "de") en schrijft getallen als woorden. KB-Whisper verzint bij
+een accent vaker andere woorden, en schrijft getallen en tijden als cijfers. Claude zelf kan geen geluid
+uitschrijven; het gesprek blijft wel bij Claude.
+
+### OpenAI
+
+Maak een API-sleutel op platform.openai.com, zet er tegoed op en stel een bestedingslimiet in. Zet de sleutel in
+`.env` en start opnieuw met `docker compose up -d`:
+
+```
+OPENAI_API_KEY=sk-...
+```
+
+Je opnames gaan dan naar OpenAI. De sleutel blijft op de server, net als die van Claude.
+
+### KB-Whisper op je eigen pc
+
+[KB-Whisper](https://huggingface.co/KBLab) is een Whisper-model van de Zweedse Nationale Bibliotheek. Het geluid
+blijft op je eigen pc. Haal in `.env` het `#` weg bij deze twee regels (en zet geen `OPENAI_API_KEY`, want die
+gaat voor) en start opnieuw met `docker compose up -d --build`:
+
+```
+COMPOSE_PROFILES=whisper
+STT_URL=http://stt:8000/transcribe
+```
+
+De eerste keer bouwen duurt een paar minuten: het model (ongeveer 150 MB) wordt dan gedownload. Er draait daarna
+een tweede container, `stt`, met maximaal 1,5 GB geheugen.
+
+| Variabele | Standaard | Betekenis |
+|---|---|---|
+| `WHISPER_MODEL` | `base` | `small` is nauwkeuriger maar ongeveer drie keer zo traag |
+| `WHISPER_THREADS` | `0` (alle kernen) | Hoeveel processorkernen de herkenning mag gebruiken |
+
 ## Instellingen (.env)
 
 | Variabele | Standaard | Betekenis |
@@ -57,6 +144,9 @@ Hoor je geen of een verkeerde stem: ga op Android naar **Instellingen → Toegan
 | `MODEL` | `claude-haiku-5-5` | Welk Claude-model wordt gebruikt |
 | `MAX_TOKENS` | `300` | Maximale lengte van één antwoord |
 | `MAX_HISTORY` | `40` | Hoeveel berichten van het gesprek worden meegestuurd (houdt de kosten laag) |
+| `OPENAI_API_KEY` | leeg | Spraakherkenning via OpenAI (zie hierboven) |
+| `STT_MODEL` | `gpt-transcribe` | Welk OpenAI-model de spraak uitschrijft |
+| `STT_URL` | leeg | Adres van de KB-Whisper-dienst; leeg en geen `OPENAI_API_KEY` = herkenning van de browser |
 | `SYSTEM_PROMPT` | leraar Zweeds (in `server.js`) | Vervangt de hele instructie, bijvoorbeeld voor een vast onderwerp |
 
 ## Let op
