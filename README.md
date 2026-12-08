@@ -50,6 +50,11 @@ Wil je het ook buiten je eigen netwerk gebruiken, gebruik dan bijvoorbeeld Tails
 
 Hoor je geen of een verkeerde stem: ga op Android naar **Instellingen → Toegankelijkheid → Tekst-naar-spraak → Spraakservices van Google → Spraakgegevens installeren** en installeer **Svenska (Sverige)**. Op Windows: **Instellingen → Tijd en taal → Spraak → Stemmen toevoegen → Svenska**.
 
+Onder de knop kies je de stem (alle Zweedse stemmen die op je apparaat staan) en het tempo van het voorlezen.
+Na het kiezen hoor je een proefzinnetje; je keuze wordt in je browser onthouden. Of het een mannen- of
+vrouwenstem is, hangt af van wat er geïnstalleerd is: Windows heeft bijvoorbeeld **Bengt** (man), Chrome voegt
+**Google svenska** (vrouw) toe, en Edge heeft meer natuurlijke Zweedse stemmen.
+
 ## Spraakherkenning op je eigen server (KB-Whisper)
 
 Standaard doet de browser de spraakherkenning: snel, en je ziet je woorden al terwijl je praat, maar alleen goed
