@@ -278,6 +278,7 @@ test('POST /api/stt met whisper-1: vraagt zekerheden op en laat verzonnen zinnen
       segments: [
         { text: ' Jag behöver lök.', no_speech_prob: 0.95, avg_logprob: -0.7 },
         { text: ' Tack för att ni tittade!', no_speech_prob: 0.94, avg_logprob: -0.86 },
+        { text: ' Undertexter från Amara.org-gemenskapen', no_speech_prob: 0.95, avg_logprob: -0.32 },
       ],
     });
   };
