@@ -18,8 +18,6 @@ const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
 const STT_MODEL = process.env.STT_MODEL || 'gpt-transcribe';
 const STT_URL = process.env.STT_URL || '';
 const MAX_AUDIO = 10_000_000;
-// Tijdelijk, voor het uitzoeken van de herkenning: bewaart elke opname met het antwoord in deze map. Standaard uit.
-const STT_DEBUG_DIR = process.env.STT_DEBUG_DIR || '';
 // OpenAI leidt het formaat af van de bestandsnaam.
 const AUDIO_EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3' };
 
@@ -182,16 +180,6 @@ function createServer({
         if (!r.ok) {
           console.error('STT-fout', r.status, errorText(data));
           return json(res, 502, { error: errorText(data) || 'Taligenkänningen svarade inte' });
-        }
-        if (STT_DEBUG_DIR) {
-          try {
-            const type = String(req.headers['content-type'] || '').split(';')[0].trim();
-            const name = path.join(STT_DEBUG_DIR, new Date().toISOString().replace(/[:.]/g, '-'));
-            fs.writeFileSync(name + '.' + (AUDIO_EXT[type] || 'bin'), audio);
-            fs.writeFileSync(name + '.json', JSON.stringify({ contentType: req.headers['content-type'], prompt: url.searchParams.get('prompt') || '', response: data }, null, 1));
-          } catch (err) {
-            console.error('STT_DEBUG_DIR:', err.message);
-          }
         }
         return json(res, 200, { text: sttText(data) });
       } catch (err) {
