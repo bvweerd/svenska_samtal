@@ -30,6 +30,8 @@ function sttRequest({ openaiKey, sttModel, sttUrl }, audio, contentType) {
     form.append('file', new Blob([audio], { type }), 'opname.' + (AUDIO_EXT[type] || 'webm'));
     // gpt-transcribe neemt een lijst talen; de oudere modellen één taal.
     form.append(sttModel === 'gpt-transcribe' ? 'languages[]' : 'language', 'sv');
+    // whisper-1 geeft per stuk een zekerheid mee, zodat verzonnen zinnen bij stilte eruit kunnen.
+    if (sttModel === 'whisper-1') form.append('response_format', 'verbose_json');
     return {
       url: 'https://api.openai.com/v1/audio/transcriptions',
       opts: { method: 'POST', headers: { authorization: 'Bearer ' + openaiKey }, body: form },
@@ -37,6 +39,14 @@ function sttRequest({ openaiKey, sttModel, sttUrl }, audio, contentType) {
   }
   return { url: sttUrl, opts: { method: 'POST', headers: { 'content-type': contentType }, body: audio } };
 }
+
+// Whisper verzint bij stilte of geruis soms een zin ("Tack för att ni tittade!"). Zo'n stuk heeft een hoge
+// kans op geen spraak én een lage zekerheid; echte zinnen haalden op 29 eigen opnames hooguit -0,70.
+// Daarnaast verzint Whisper bij stilte met grote zekerheid ondertitelregels uit zijn trainingsdata.
+const HALLUCINATIONS = /amara\.org|undertext|textning|tack för att (ni|du) (tittade|såg|lyssnade)|prenumerera|hjälpte med videon/i;
+const isHallucination = (seg) => (seg.no_speech_prob > 0.8 && seg.avg_logprob < -0.8) || HALLUCINATIONS.test(seg.text);
+const sttText = (data) =>
+  (Array.isArray(data.segments) ? data.segments.filter((s) => !isHallucination(s)).map((s) => s.text).join('') : String(data.text || '')).trim();
 
 const errorText = (data) =>
   (data && (typeof data.error === 'string' ? data.error : data.error && data.error.message)) || '';
@@ -67,10 +77,18 @@ const TEACHER_PROMPT = [
   '- Anpassa dig efter elevens nivå. Börja enkelt. Lyssna på hur eleven pratar och lägg dig på samma nivå eller',
   '  lite över: korta meningar och vanliga ord för en nybörjare, mer varierat språk när eleven klarar det. Gör',
   '  det svårare när eleven svarar säkert, och enklare när eleven verkar osäker.',
-  '- Om eleven inte förstår eller frågar vad något betyder, säg det enklare på svenska. Om eleven fastnar och',
+  '- Om eleven frågar vad ett ord betyder eller säger att hen inte förstår ett ord: ge först den nederländska',
+  '  översättningen inom citattecken, utan asterisker. Bara nederländska, inga andra språk. Till exempel:',
+  '  Lugna betyder "rustig". Branta betyder "steil".',
+  '  Förklara inte med andra svåra ord; använd i så fall bara mycket enkla ord som eleven redan har använt.',
+  '  Fortsätt sedan samtalet. Ordet kan vara felstavat av taligenkänningen: utgå från de ord du själv just',
+  '  har använt.',
+  '- Om eleven inte förstår en hel mening, säg den enklare på svenska med vanligare ord, och ge den',
+  '  nederländska översättningen av det svåraste ordet inom citattecken. Om eleven fastnar och',
   '  säger något på nederländska, ge en kort svensk mening som eleven kan säga, och fortsätt samtalet.',
   '- Om eleven vill byta ämne eller öva på något särskilt, till exempel att beställa på en restaurang, följ med.',
-  '- Svara alltid bara på svenska, utan markdown, listor, emojis eller rubriker.',
+  '- Svara alltid på svenska, utom den korta nederländska översättningen när eleven frågar vad något betyder.',
+  '  Inga markdown, listor, emojis eller rubriker.',
 ].join('\n');
 
 const SYSTEM = process.env.SYSTEM_PROMPT || TEACHER_PROMPT;
@@ -163,7 +181,7 @@ function createServer({
           console.error('STT-fout', r.status, errorText(data));
           return json(res, 502, { error: errorText(data) || 'Taligenkänningen svarade inte' });
         }
-        return json(res, 200, { text: String(data.text || '').trim() });
+        return json(res, 200, { text: sttText(data) });
       } catch (err) {
         console.error('STT onbereikbaar:', err.message);
         return json(res, 502, { error: 'Kunde inte nå taligenkänningen' });

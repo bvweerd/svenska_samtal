@@ -326,7 +326,8 @@
       stream.getTracks().forEach((t) => t.stop());
       ctx.close();
       mic.style.boxShadow = '';
-      if (!keep) { setState('idle', IDLE_TEXT); return; }
+      // Niets gehoord (ook als je zelf op stop drukt): niet versturen, want Whisper verzint bij stilte een zin.
+      if (!keep || !spoke) { setState('idle', keep ? 'Jag hörde inget. Försök igen.' : IDLE_TEXT); return; }
 
       const blob = new Blob(chunks, { type: rec.mimeType || mimeType || (chunks[0] && chunks[0].type) || 'audio/webm' });
       setState('thinking', 'Skriver ut…');

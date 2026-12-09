@@ -99,11 +99,17 @@ Er zijn twee manieren. Gemeten op 29 opnames van een Nederlandse leerling (1261 
 
 | | Woorden fout | Tijd per beurt | Kosten |
 |---|---|---|---|
-| **OpenAI `gpt-transcribe`** (aangeraden) | 15% | ongeveer 1 seconde | $0,0045 per minuut praten |
+| **OpenAI `whisper-1`** (aangeraden, tot 26 februari 2027) | 10% | ongeveer 2 seconden | $0,006 per minuut praten |
+| OpenAI `gpt-transcribe` | 15% | ongeveer 1 seconde | $0,0045 per minuut praten |
 | KB-Whisper `base`, op je eigen pc | 23% | ongeveer 3 seconden | gratis |
 | KB-Whisper `small`, op je eigen pc | 16% | ongeveer 10 seconden | gratis |
 
-OpenAI schrijft op wat je zegt (ook "dom" voor "de") en schrijft getallen als woorden. KB-Whisper verzint bij
+`gpt-transcribe` neemt "Zweeds" alleen als hint: met een Nederlands accent maakt het er soms Nederlands van
+("Ja, bijvoorbeeld look, vietlook, tomaten" voor "Jag behöver lök, vitlök, tomater"), en niet elke keer
+hetzelfde. `whisper-1` zet de taal vast op Zweeds en maakte minder fouten, maar OpenAI zet het op 26 februari 2027
+uit; daarna terug naar `gpt-transcribe` of KB-Whisper. Bij stilte verzint Whisper soms een zin ("Tack för att ni
+tittade!"); de server laat zulke stukken weg. OpenAI schrijft op wat je zegt (ook "dom" voor "de") en schrijft
+getallen als woorden. KB-Whisper verzint bij
 een accent vaker andere woorden, en schrijft getallen en tijden als cijfers. Claude zelf kan geen geluid
 uitschrijven; het gesprek blijft wel bij Claude.
 
@@ -114,6 +120,7 @@ Maak een API-sleutel op platform.openai.com, zet er tegoed op en stel een bested
 
 ```
 OPENAI_API_KEY=sk-...
+STT_MODEL=whisper-1
 ```
 
 Je opnames gaan dan naar OpenAI. De sleutel blijft op de server, net als die van Claude.

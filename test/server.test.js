@@ -269,6 +269,34 @@ test('POST /api/stt met OPENAI_API_KEY: stuurt de opname naar OpenAI, Zweeds, sl
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), Buffer.from([9, 8, 7]));
 });
 
+test('POST /api/stt met whisper-1: vraagt zekerheden op en laat verzonnen zinnen bij stilte weg', async () => {
+  let call;
+  const fakeFetch = async (url, opts) => {
+    call = { url, opts };
+    return fakeResponse(200, {
+      text: ' Jag behöver lök. Tack för att ni tittade!',
+      segments: [
+        { text: ' Jag behöver lök.', no_speech_prob: 0.95, avg_logprob: -0.7 },
+        { text: ' Tack för att ni tittade!', no_speech_prob: 0.94, avg_logprob: -0.86 },
+        { text: ' Undertexter från Amara.org-gemenskapen', no_speech_prob: 0.95, avg_logprob: -0.32 },
+      ],
+    });
+  };
+  const server = createServer({ apiKey: 'test-key', fetchImpl: fakeFetch, openaiKey: 'sk-openai-test', sttModel: 'whisper-1', sttUrl: '' });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const r = await postAudio(base, Buffer.from([1, 2]), 'audio/webm;codecs=opus');
+    assert.deepEqual(await r.json(), { text: 'Jag behöver lök.' });
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+  const form = call.opts.body;
+  assert.equal(form.get('model'), 'whisper-1');
+  assert.equal(form.get('language'), 'sv');
+  assert.equal(form.get('response_format'), 'verbose_json');
+});
+
 test('POST /api/stt: foutmelding van OpenAI wordt doorgegeven', async () => {
   const fakeFetch = async () => fakeResponse(429, { error: { message: 'You have no credits remaining.' } });
   const origError = console.error;
