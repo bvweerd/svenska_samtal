@@ -313,3 +313,66 @@ test('POST /api/stt: foutmelding van OpenAI wordt doorgegeven', async () => {
     console.error = origError;
   }
 });
+
+test('malformed address: 400, and the server keeps running', async () => {
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    await withServer(null, async (base) => {
+      const status = await new Promise((resolve, reject) => {
+        const req = require('node:http').request({ port: new URL(base).port, path: '//' }, (res) => resolve(res.resume().statusCode));
+        req.on('error', reject).end();
+      });
+      assert.equal(status, 400);
+      assert.equal((await fetch(base + '/')).status, 200);
+    });
+  } finally {
+    console.error = origError;
+  }
+});
+
+test('requests from another website are refused before they cost anything', async () => {
+  let calls = 0;
+  const fakeFetch = async () => {
+    calls++;
+    return fakeResponse(200, { content: [{ type: 'text', text: 'Hej!' }] });
+  };
+  await withServer(fakeFetch, async (base) => {
+    const send = (headers) =>
+      fetch(`${base}/api/chat`, { method: 'POST', headers, body: JSON.stringify({ messages: [{ role: 'user', content: 'Hej' }] }) });
+    assert.equal((await send({ origin: 'https://evil.example' })).status, 403);
+    assert.equal((await send({ origin: 'null' })).status, 403);
+    assert.equal((await send({ 'sec-fetch-site': 'cross-site' })).status, 403);
+    assert.equal(calls, 0);
+    assert.equal((await send({ origin: base })).status, 200);
+    // Behind a proxy that changes Host, the browser itself says that it is the same site.
+    assert.equal((await send({ 'sec-fetch-site': 'same-origin', origin: 'https://chat.example' })).status, 200);
+    assert.equal(calls, 2);
+  });
+});
+
+test('POST /api/stt: a recording that is too long gets a readable 413', async () => {
+  await withSttServer(null, 'http://stt', async (base) => {
+    const r = await postAudio(base, Buffer.alloc(10_000_001));
+    assert.equal(r.status, 413);
+    assert.match((await r.json()).error, /för lång/);
+  });
+});
+
+test('POST /api/chat: a long conversation still fits', async () => {
+  const fakeFetch = async () => fakeResponse(200, { content: [{ type: 'text', text: 'Hej!' }] });
+  const messages = Array.from({ length: 199 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'x'.repeat(2000) }));
+  await withServer(fakeFetch, async (base) => {
+    assert.equal((await post(base, { messages })).status, 200);
+  });
+});
+
+test('calls to the services have a time limit', async () => {
+  let signal;
+  const fakeFetch = async (url, opts) => {
+    signal = opts.signal;
+    return fakeResponse(200, { content: [{ type: 'text', text: 'Hej!' }] });
+  };
+  await withServer(fakeFetch, (base) => post(base, { messages: [{ role: 'user', content: 'Hej' }] }));
+  assert.ok(signal instanceof AbortSignal);
+});

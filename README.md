@@ -168,10 +168,10 @@ Zonder Docker draaien kan ook, met Node 22 of nieuwer (geen packages nodig):
 ```bash
 ANTHROPIC_API_KEY=sk-ant-... npm start   # server op http://localhost:8091
 npm test                                 # server: berichtenfilter en routes, met een nep-API
-npm run smoke                            # pagina in Chromium (telefoonformaat, licht en donker); vraagt Playwright
+npm run test:ui                          # pagina in Chromium (telefoon en pc, licht en donker); eerst: npm ci en npx playwright install chromium
 ```
 
-Elke pull request en elke push naar `main` draait via GitHub Actions de tests, de rooktest en een start met `docker compose`
+Elke pull request en elke push naar `main` draait via GitHub Actions de tests, de browsertests en een start met `docker compose`
 (`.github/workflows/test.yml`). Daarvoor is geen API-sleutel nodig.
 
 Zie ook [Svenska övningar](https://github.com/bvweerd/svenska_ovningar) (A1–A2) en
