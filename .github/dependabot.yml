@@ -1,0 +1,24 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups: { npm: { patterns: ['*'] } }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups: { actions: { patterns: ['*'] } }
+  - package-ecosystem: docker
+    directories: [/, /stt]
+    schedule: { interval: weekly, day: monday }
+    groups: { docker: { patterns: ['*'] } }
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly, day: monday }
+  - package-ecosystem: pip
+    directory: /stt
+    schedule: { interval: weekly, day: monday }
+    groups: { pip: { patterns: ['*'] } }
+    ignore:
+      # av 19 does not work with faster-whisper 1.2.1 (see stt/requirements.txt).
+      - { dependency-name: av, versions: ['>=19'] }
