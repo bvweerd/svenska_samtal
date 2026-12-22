@@ -12,6 +12,9 @@ updates:
     directories: [/, /stt]
     schedule: { interval: weekly, day: monday }
     groups: { docker: { patterns: ['*'] } }
+    ignore:
+      # No onnxruntime for Python 3.15 yet (December 2026); without it the KB-Whisper container does not build.
+      - { dependency-name: python, versions: ['>=3.15'] }
   - package-ecosystem: docker-compose
     directory: /
     schedule: { interval: weekly, day: monday }
