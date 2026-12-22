@@ -1,49 +1,43 @@
 # Svensk röstchatt
 
-Een eenvoudige Zweedse spraakchat met Claude (Haiku 5.5). Je praat Zweeds in Chrome, de pagina zet dat om naar tekst, Claude antwoordt in het Zweeds en de stem van je apparaat leest het antwoord voor.
+A simple Swedish voice chat with Claude (Haiku 5.5). You speak Swedish in Chrome, the page turns it into text, Claude
+answers in Swedish and the voice of your device reads the answer aloud. **Nederlands:** [README.nl.md](README.nl.md)
 
-Claude praat als een leraar Zweeds. Zeg je iets niet helemaal goed, dan neemt hij jouw zin in goede vorm over in
-zijn antwoord, zonder uitleg, en gaat het gesprek gewoon door. Hij past zich aan je niveau aan: eenvoudig als je
-twijfelt, moeilijker als het goed gaat. Kom je er niet uit, zeg het dan in het Nederlands; dan krijg je een korte
-Zweedse zin die je kunt gebruiken.
+Claude acts as a teacher of Swedish. If something is not quite right, it repeats your sentence correctly in its answer,
+without explaining, and the conversation goes on. It adapts to your level. If you are stuck, say it in Dutch: you get a
+short Swedish sentence that you can use.
 
-Let op: de spraakherkenning maakt van wat je zegt vaak al correct Zweeds. Een uitspraakfout of een klein
-grammaticafoutje kan daardoor al verdwenen zijn voordat Claude je zin ziet.
+Speech recognition often already turns what you say into correct Swedish, so a small mistake in pronunciation or grammar
+can be gone before Claude sees your sentence.
 
-## Wat je nodig hebt
+## Safety and costs
 
-- Een Windows-computer met **Docker Desktop**
-- Een **API-sleutel** van de Claude Console (console.anthropic.com). Stel daar meteen een bestedingslimiet in.
-- **Chrome** op je pc of Android-telefoon
+- Do **not** open port 8091 to the internet: everyone who can reach the page uses your API key. The page has no login,
+  so this also holds for everyone on your own network. Set a spending limit in the Claude Console.
+- To use it outside your network, take for example Tailscale, which keeps the page off the open internet. A Cloudflare
+  Tunnel is public by itself: use it only with an access rule (Cloudflare Access).
+- The conversation exists only in your browser tab. "Nytt samtal" starts again.
 
-## Starten op Windows
+## Starting on Windows
 
-1. Pak de zip uit, bijvoorbeeld naar `C:\spraakchat`.
-2. Open een terminal (PowerShell) in die map en maak je instellingenbestand:
+You need Docker Desktop, Chrome, and an API key from the Claude Console (console.anthropic.com).
+
+1. Unpack the zip, open PowerShell in that folder and make your settings file; put in your API key:
    ```
    copy .env.example .env
    notepad .env
    ```
-   Vul je API-sleutel in en sla op.
-3. Start de container:
-   ```
-   docker compose up -d --build
-   ```
-4. Open in Chrome op de pc: **http://localhost:8091**, geef toestemming voor de microfoon en druk op de knop.
+2. `docker compose up -d --build`
+3. Open **http://localhost:8091** in Chrome, allow the microphone and press the button (or the space bar).
 
-Op de pc kun je ook de **spatiebalk** gebruiken om de opname te starten en te stoppen, net als de knop.
+Stop: `docker compose down`. Tokens per turn: `docker compose logs -f`.
 
-Stoppen: `docker compose down`. Kosten per beurt bekijken: `docker compose logs -f`.
+## On your phone or another computer
 
-## Gebruiken op je telefoon of een andere computer
+Browsers give access to the microphone only on `localhost` or over HTTPS.
 
-Browsers geven de microfoon alleen vrij op `localhost` of via HTTPS. Op een ander apparaat dan de pc zelf heb je
-dus HTTPS nodig (hieronder), of een Chrome-instelling (daaronder).
-
-### Met HTTPS (aangeraden)
-
-Er draait dan een extra container, `caddy`, die de pagina via HTTPS aanbiedt met een eigen certificaat. Zet in
-`.env` (met het IP-adres van je pc, zie `ipconfig`):
+**With HTTPS (recommended).** An extra container, `caddy`, serves the page with a certificate of its own. Put the IP
+address of your PC (`ipconfig`) in `.env`, run `docker compose up -d` and open `https://192.168.1.20:8444`:
 
 ```
 COMPOSE_PROFILES=https
@@ -51,133 +45,103 @@ SITE_ADDRESSES=https://192.168.1.20:8444, https://localhost:8444
 DEFAULT_SNI=192.168.1.20
 ```
 
-Gebruik je ook KB-Whisper, zet dan beide profielen: `COMPOSE_PROFILES=https,whisper`. Start opnieuw met
-`docker compose up -d` en open `https://192.168.1.20:8444`.
+`HTTPS_PORT` changes the port (use the same one in `SITE_ADDRESSES`). The earlier names `SITE_ADRESSEN` and
+`HTTPS_POORT` still work.
 
-Je apparaten kennen dit certificaat nog niet en geven eerst een waarschuwing. Installeer daarom één keer het
-rootcertificaat `data/caddy/caddy/pki/authorities/local/root.crt` (verschijnt na de eerste start) op elk apparaat:
+Your devices do not know the certificate yet. Install `data/caddy/caddy/pki/authorities/local/root.crt` (appears after
+the first start) once on every device:
 
-- **Windows:** dubbelklik op `root.crt` → **Certificaat installeren** → **Lokale computer** → **Alle certificaten
-  in het onderstaande archief opslaan** → **Vertrouwde basiscertificeringsinstanties**. Herstart de browser.
-  Firefox gebruikt de Windows-certificaten als `security.enterprise_roots.enabled` in `about:config` aan staat.
-- **Android:** zet `root.crt` op de telefoon en installeer het via **Instellingen → Beveiliging → Meer
-  beveiligingsinstellingen → Certificaat installeren → CA-certificaat**.
+- **Windows:** double-click → *Install Certificate* → *Local Machine* → *Place all certificates in the following store*
+  → *Trusted Root Certification Authorities*. Restart the browser. Firefox uses the Windows certificates if
+  `security.enterprise_roots.enabled` in `about:config` is on.
+- **Android:** Settings → Security → More security settings → Install a certificate → CA certificate.
 
-Bewaar `data/` goed: met de sleutel daarin kan iemand certificaten maken die je apparaten vertrouwen.
+Keep `data/` safe: with the key in it, someone can make certificates that your devices trust.
 
-### Met een Chrome-instelling
+**With a Chrome setting,** at home on your own wifi: open `chrome://flags/#unsafely-treat-insecure-origin-as-secure` on
+the phone, put in `http://192.168.1.20:8091` (your IP address), choose *Enabled* and restart Chrome. No connection?
+Allow port 8091 in the Windows firewall.
 
-Voor gebruik thuis op je wifi kan het ook zonder HTTPS, alleen in Chrome:
+## Swedish voice
 
-1. Zoek het IP-adres van je pc: typ `ipconfig` in PowerShell en kijk bij **IPv4-adres** (bijv. `192.168.1.20`).
-2. Open op je telefoon in Chrome: `chrome://flags/#unsafely-treat-insecure-origin-as-secure`
-3. Vul in: `http://192.168.1.20:8091` (met jouw IP), zet de optie op **Enabled** en herstart Chrome.
-4. Open `http://192.168.1.20:8091` op je telefoon.
+- **Android:** Settings → Accessibility → Text-to-speech → Speech Services by Google → install *Svenska (Sverige)*.
+- **Windows:** Settings → Time & language → Speech → Add voices → Svenska.
 
-Krijg je geen verbinding, sta dan poort 8091 toe in de Windows Firewall (Docker Desktop vraagt dit meestal zelf).
+Under the button you choose the voice and the speed; your browser remembers them. Windows has for example **Bengt**
+(man), Chrome adds **Google svenska** (woman), and Edge has more natural Swedish voices.
 
-Wil je het ook buiten je eigen netwerk gebruiken, gebruik dan bijvoorbeeld Tailscale of een Cloudflare Tunnel, zodat je HTTPS hebt en de pagina niet open op internet staat.
+## Better speech recognition on the server
 
-## Zweedse stem installeren
+By default the browser recognises your speech: fast, and you see the words while you speak. But it works well only in
+Chrome, the sound goes to Google, and Swedish with a Dutch accent is often written down wrongly. With recognition on the
+server the page records and sends the recording after 1.5 seconds of silence, or when you press the button. That also
+works in Firefox, you can choose the microphone, and the language is fixed to Swedish. You see your text only when you
+have finished.
 
-Hoor je geen of een verkeerde stem: ga op Android naar **Instellingen → Toegankelijkheid → Tekst-naar-spraak → Spraakservices van Google → Spraakgegevens installeren** en installeer **Svenska (Sverige)**. Op Windows: **Instellingen → Tijd en taal → Spraak → Stemmen toevoegen → Svenska**.
+Measured on 29 recordings of a Dutch learner (1261 words):
 
-Onder de knop kies je de stem (alle Zweedse stemmen die op je apparaat staan) en het tempo van het voorlezen.
-Na het kiezen hoor je een proefzinnetje; je keuze wordt in je browser onthouden. Of het een mannen- of
-vrouwenstem is, hangt af van wat er geïnstalleerd is: Windows heeft bijvoorbeeld **Bengt** (man), Chrome voegt
-**Google svenska** (vrouw) toe, en Edge heeft meer natuurlijke Zweedse stemmen.
-
-## Betere spraakherkenning op de server
-
-Standaard doet de browser de spraakherkenning: snel, en je ziet je woorden al terwijl je praat. Maar het werkt
-alleen goed in Chrome, het geluid gaat naar Google, en Zweeds met een Nederlands accent wordt vaak verkeerd
-uitgeschreven. De server kan het ook doen. De pagina neemt dan zelf op en stuurt de opname naar de server. Dat
-werkt ook in Firefox, je kiest de microfoon op de pagina, en de taal staat vast op Zweeds. Je bent klaar met
-praten na 1,5 seconde stilte, of als je op de knop drukt. Je ziet je tekst wel pas als je klaar bent.
-
-Er zijn twee manieren. Gemeten op 29 opnames van een Nederlandse leerling (1261 woorden):
-
-| | Woorden fout | Tijd per beurt | Kosten |
+| | Words wrong | Time per turn | Costs |
 |---|---|---|---|
-| **OpenAI `whisper-1`** (aangeraden, tot 26 februari 2027) | 10% | ongeveer 2 seconden | $0,006 per minuut praten |
-| OpenAI `gpt-transcribe` | 15% | ongeveer 1 seconde | $0,0045 per minuut praten |
-| KB-Whisper `base`, op je eigen pc | 23% | ongeveer 3 seconden | gratis |
-| KB-Whisper `small`, op je eigen pc | 16% | ongeveer 10 seconden | gratis |
+| **OpenAI `whisper-1`** (recommended while it exists, see below) | 10% | about 2 s | $0.006 per minute of speech |
+| OpenAI `gpt-transcribe` | 15% | about 1 s | $0.0045 per minute of speech |
+| KB-Whisper `base`, on your own PC | 23% | about 3 s | free |
+| KB-Whisper `small`, on your own PC | 16% | about 10 s | free |
 
-`gpt-transcribe` neemt "Zweeds" alleen als hint: met een Nederlands accent maakt het er soms Nederlands van
-("Ja, bijvoorbeeld look, vietlook, tomaten" voor "Jag behöver lök, vitlök, tomater"), en niet elke keer
-hetzelfde. `whisper-1` zet de taal vast op Zweeds en maakte minder fouten, maar OpenAI zet het op 26 februari 2027
-uit; daarna terug naar `gpt-transcribe` of KB-Whisper. Bij stilte verzint Whisper soms een zin ("Tack för att ni
-tittade!"); de server laat zulke stukken weg. OpenAI schrijft op wat je zegt (ook "dom" voor "de") en schrijft
-getallen als woorden. KB-Whisper verzint bij
-een accent vaker andere woorden, en schrijft getallen en tijden als cijfers. Claude zelf kan geen geluid
-uitschrijven; het gesprek blijft wel bij Claude.
+- `whisper-1` is fixed to Swedish, but OpenAI switches it off on 26 February 2027; after that use `gpt-transcribe` or
+  KB-Whisper. In silence Whisper sometimes invents a sentence; the server leaves those out.
+- `gpt-transcribe` takes Swedish only as a hint: with a Dutch accent it sometimes writes Dutch.
+- KB-Whisper invents other words more often with an accent, and writes numbers and times as digits.
 
-### OpenAI
-
-Maak een API-sleutel op platform.openai.com, zet er tegoed op en stel een bestedingslimiet in. Zet de sleutel in
-`.env` en start opnieuw met `docker compose up -d`:
+**OpenAI:** make a key on platform.openai.com with a spending limit, put it in `.env`, and run `docker compose up -d`.
+Your recordings then go to OpenAI; the key stays on the server.
 
 ```
 OPENAI_API_KEY=sk-...
 STT_MODEL=whisper-1
 ```
 
-Je opnames gaan dan naar OpenAI. De sleutel blijft op de server, net als die van Claude.
-
-### KB-Whisper op je eigen pc
-
-[KB-Whisper](https://huggingface.co/KBLab) is een Whisper-model van de Zweedse Nationale Bibliotheek. Het geluid
-blijft op je eigen pc. Haal in `.env` het `#` weg bij deze twee regels (en zet geen `OPENAI_API_KEY`, want die
-gaat voor) en start opnieuw met `docker compose up -d --build`:
+**[KB-Whisper](https://huggingface.co/KBLab)** (from the National Library of Sweden): the sound stays on your PC. Put
+this in `.env`, without `OPENAI_API_KEY` (that one goes first), and run `docker compose up -d --build`. The first build
+downloads the model (about 150 MB); the container `stt` uses at most 1.5 GB of memory. Together with HTTPS:
+`COMPOSE_PROFILES=https,whisper`.
 
 ```
 COMPOSE_PROFILES=whisper
 STT_URL=http://stt:8000/transcribe
 ```
 
-De eerste keer bouwen duurt een paar minuten: het model (ongeveer 150 MB) wordt dan gedownload. Er draait daarna
-een tweede container, `stt`, met maximaal 1,5 GB geheugen.
+## Settings (.env)
 
-| Variabele | Standaard | Betekenis |
+| Variable | Default | Meaning |
 |---|---|---|
-| `WHISPER_MODEL` | `base` | `small` is nauwkeuriger maar ongeveer drie keer zo traag |
-| `WHISPER_THREADS` | `0` (alle kernen) | Hoeveel processorkernen de herkenning mag gebruiken |
+| `MODEL` | `claude-haiku-5-5` | Claude model |
+| `MAX_TOKENS` | `300` | maximum length of an answer |
+| `MAX_HISTORY` | `40` | messages of the conversation that are sent along (keeps costs low) |
+| `SYSTEM_PROMPT` | teacher of Swedish (in `server.js`) | replaces the whole instruction |
+| `OPENAI_API_KEY` | empty | recognition by OpenAI |
+| `STT_MODEL` | `gpt-transcribe` | OpenAI model for recognition |
+| `STT_URL` | empty | address of KB-Whisper; empty and no `OPENAI_API_KEY` = recognition by the browser |
+| `WHISPER_MODEL` | `base` | `small` is more accurate and about three times as slow |
+| `WHISPER_THREADS` | `0` (all cores) | processor cores for KB-Whisper |
 
-## Instellingen (.env)
+## Development
 
-| Variabele | Standaard | Betekenis |
-|---|---|---|
-| `MODEL` | `claude-haiku-5-5` | Welk Claude-model wordt gebruikt |
-| `MAX_TOKENS` | `300` | Maximale lengte van één antwoord |
-| `MAX_HISTORY` | `40` | Hoeveel berichten van het gesprek worden meegestuurd (houdt de kosten laag) |
-| `OPENAI_API_KEY` | leeg | Spraakherkenning via OpenAI (zie hierboven) |
-| `STT_MODEL` | `gpt-transcribe` | Welk OpenAI-model de spraak uitschrijft |
-| `STT_URL` | leeg | Adres van de KB-Whisper-dienst; leeg en geen `OPENAI_API_KEY` = herkenning van de browser |
-| `SYSTEM_PROMPT` | leraar Zweeds (in `server.js`) | Vervangt de hele instructie, bijvoorbeeld voor een vast onderwerp |
-
-## Let op
-
-- Zet poort 8091 **niet** open naar internet: iedereen die de pagina kan bereiken, gebruikt jouw API-sleutel.
-- De gespreksgeschiedenis staat alleen in je browser. "Nytt samtal" begint opnieuw.
-
-## Ontwikkelen
-
-Zonder Docker draaien kan ook, met Node 22 of nieuwer (geen packages nodig):
+The server needs Node 22 or newer and no packages; the packages are only for the browser tests.
 
 ```bash
-ANTHROPIC_API_KEY=sk-ant-... npm start   # server op http://localhost:8091
-npm test                                 # server: berichtenfilter en routes, met een nep-API
-npm run test:ui                          # pagina in Chromium (telefoon en pc, licht en donker); eerst: npm ci en npx playwright install chromium
+ANTHROPIC_API_KEY=sk-ant-... npm start   # http://localhost:8091
+npm test                                 # server, with a fake API
+npm ci && npx playwright install chromium
+npm run test:ui                          # page in Chromium: phone and desktop, light and dark, accessibility
 ```
 
-Elke pull request en elke push naar `main` draait via GitHub Actions de tests, de browsertests en een start met `docker compose`
-(`.github/workflows/test.yml`). Daarvoor is geen API-sleutel nodig.
+GitHub Actions runs both, and a start with `docker compose`, on every pull request and every push to `main`. The
+KB-Whisper container is not part of that: build it and send a recording after changing `stt/`.
 
-Zie ook [Svenska övningar](https://github.com/bvweerd/svenska_ovningar) (A1–A2) en
+See also [Svenska övningar](https://github.com/bvweerd/svenska_ovningar) (A1–A2) and
 [Svenska övningar B](https://github.com/bvweerd/svenska_ovningar_b) (B1–B2).
 
-## Licentie
+## Licence
 
-De broncode is eigendom van de maker en is gepubliceerd om te lezen; gebruik, kopiëren of hosten mag alleen
-met toestemming. Zie [LICENSE](LICENSE).
+The code belongs to its maker and is published for reading; using, copying or hosting it is only allowed with
+permission. See [LICENSE](LICENSE).

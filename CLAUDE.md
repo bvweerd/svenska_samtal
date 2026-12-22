@@ -1,27 +1,32 @@
-# Werkafspraken voor agents
+# Working agreements for agents
 
-Zweedse spraakchat met Claude voor Nederlandstaligen: één Node-server zonder dependencies (`server.js`) die de
-pagina serveert en vragen doorstuurt naar de Claude API, en één pagina (`public/index.html`) met spraakherkenning
-en tekst-naar-spraak van de browser in het Zweeds. Draait in Docker op de pc van de eigenaar (Windows). Hoe het
-werkt en hoe je het start: README. De eigenaar schrijft Nederlands; interface Zweeds, uitleg en README
-Nederlands, commitberichten Engels.
+Swedish voice chat with Claude for speakers of Dutch: one Node server without dependencies (`server.js`) that serves the
+page and passes questions on to the Claude API, and one page (`public/index.html`). Optional: `stt/` (KB-Whisper) and
+`caddy/` (HTTPS). Runs in Docker on the owner's PC (Windows). Use and settings: `README.md`. The owner writes Dutch.
+The page is Swedish; code, comments, documents and commit messages are English (`README.nl.md` is Dutch).
 
-Verwante repo's: [svenska_ovningar](https://github.com/bvweerd/svenska_ovningar) (A1–A2),
-[svenska_ovningar_b](https://github.com/bvweerd/svenska_ovningar_b) (B1–B2) en
-[svenska_sprak_igenkanning](https://github.com/bvweerd/svenska_sprak_igenkanning) (proef uitspraakcontrole).
-De spelregels van de oefensites (geen AI, geen spreken) gelden hier niet: dit project ís de AI-gesprekspartner.
+The rules of the practice sites `svenska_ovningar` and `svenska_ovningar_b` (no AI, no speaking) do not apply here: this
+project is the AI conversation partner.
 
-## Spelregels
+## Rules
 
-- **Geen dependencies** in de server: alleen Node-ingebouwde modules en `fetch`. Playwright alleen in CI.
-- **De API-sleutel blijft op de server**: nooit in de pagina, in logs of in git (`.env` staat in `.gitignore`).
-- **Kosten laag houden**: standaard `claude-haiku-5-5`, korte antwoorden (`MAX_TOKENS`) en een begrensde
-  geschiedenis (`MAX_HISTORY`). Verander die standaarden alleen in overleg.
-- **Twijfel → eigenaar.**
+- **No dependencies** in the server: only Node's own modules and `fetch`. Playwright and axe are only for the tests.
+- **The API key stays on the server**: never in the page, in logs or in git (`.env` is ignored).
+- **Keep costs low**: `claude-haiku-5-5`, short answers (`MAX_TOKENS`), limited history (`MAX_HISTORY`). Change these
+  defaults only after asking the owner. Thinking stays off: it used up the whole answer budget.
+- **In doubt → owner.**
 
-## Controleren en opleveren
+## Pitfalls
 
-1. `npm test` (server, met nep-API) en `npm run test:ui` (pagina in Chromium, telefoon en pc, licht en donker).
-2. Docker gewijzigd: `docker compose up -d --build` met een nepsleutel in `.env` (CI doet hetzelfde).
-3. Werk op een eigen branch. **Controleer vóór elke commit met `git branch --show-current` in welke branch je
-   zit.** Alleen naar `main` pushen als de eigenaar dat vraagt.
+- The page has one inline `<script>` and one inline `<style>`; the security policy allows them by hash. Style
+  attributes, event attributes and external files are blocked.
+- Everything asynchronous in the page checks `talk`, the number of the conversation, before it changes anything.
+- Settings names in `.env` that users already have must keep working (`docker-compose.yml` has two earlier names).
+
+## Checking and delivering
+
+1. `npm test` and `npm run test:ui`.
+2. Docker changed: `docker compose up -d --build` with a fake key in `.env` (CI does the same). `stt/` changed: build it
+   and send a recording to `/transcribe`; CI does not.
+3. Work on your own branch. **Check with `git branch --show-current` before every commit.** Push or merge to `main` only
+   when the owner asks.
