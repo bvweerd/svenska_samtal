@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
 
-# Alleen lezen: de tests schrijven niets naar de repo.
+# Read only: the tests write nothing to the repo.
 permissions:
   contents: read
 
@@ -35,9 +35,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Zoals in de README: .env uit .env.example, dan docker compose. De container moet de pagina geven
-      # (met een nepsleutel, zonder API-aanroep).
-      - name: Starten met docker compose
+      # As in the README: .env from .env.example, then docker compose. The container must give the page
+      # (with a fake key, without a call to the API).
+      - name: Start with docker compose
         run: |
           sed 's/^ANTHROPIC_API_KEY=.*/ANTHROPIC_API_KEY=ci-test/' .env.example > .env
           docker compose up -d --build
@@ -46,9 +46,9 @@ jobs:
             sleep 1
           done
           curl -fsS http://localhost:8091/ | grep -q "Svensk röstchatt"
-      - name: Containerlog
+      - name: Container log
         if: always()
         run: docker compose logs || true
-      - name: Stoppen
+      - name: Stop
         if: always()
         run: docker compose down || true

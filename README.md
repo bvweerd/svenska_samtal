@@ -47,7 +47,7 @@ Er draait dan een extra container, `caddy`, die de pagina via HTTPS aanbiedt met
 
 ```
 COMPOSE_PROFILES=https
-SITE_ADRESSEN=https://192.168.1.20:8444, https://localhost:8444
+SITE_ADDRESSES=https://192.168.1.20:8444, https://localhost:8444
 DEFAULT_SNI=192.168.1.20
 ```
 

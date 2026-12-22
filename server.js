@@ -1,5 +1,5 @@
-// Svensk röstchatt – kleine server die de webpagina serveert en vragen doorstuurt naar de Claude API.
-// Geen externe packages nodig (Node 18+ heeft fetch ingebouwd).
+// Svensk röstchatt: small server that serves the page and passes questions on to the Claude API.
+// No external packages: Node has fetch built in.
 
 const http = require('http');
 const crypto = require('crypto');
@@ -11,10 +11,10 @@ const API_KEY = process.env.ANTHROPIC_API_KEY;
 const MODEL = process.env.MODEL || 'claude-haiku-5-5';
 const MAX_TOKENS = parseInt(process.env.MAX_TOKENS || '300', 10);
 const MAX_HISTORY = parseInt(process.env.MAX_HISTORY || '40', 10);
-// Optioneel: spraakherkenning op de server in plaats van in de browser (zie README).
-// - OPENAI_API_KEY gezet: OpenAI (standaard gpt-transcribe, taal vast op Zweeds). Gaat voor op STT_URL.
-// - STT_URL gezet: KB-Whisper in de eigen container (stt/).
-// - Geen van beide: herkenning van de browser.
+// Optional: speech recognition on the server instead of in the browser (see README).
+// - OPENAI_API_KEY set: OpenAI (gpt-transcribe by default, language fixed to Swedish). Goes before STT_URL.
+// - STT_URL set: KB-Whisper in its own container (stt/).
+// - Neither: recognition by the browser.
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
 const STT_MODEL = process.env.STT_MODEL || 'gpt-transcribe';
 const STT_URL = process.env.STT_URL || '';
@@ -23,19 +23,19 @@ const MAX_CHAT = 1_000_000;
 // Give up on a service that does not answer. KB-Whisper on a slow PC needs the longer one.
 const CHAT_TIMEOUT_MS = 60_000;
 const STT_TIMEOUT_MS = 120_000;
-// OpenAI leidt het formaat af van de bestandsnaam.
+// OpenAI takes the format from the file name.
 const AUDIO_EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3' };
 
-// Het verzoek aan de gekozen spraakherkenning; beide geven JSON met `text` terug.
+// The request to the chosen recognition; both answer JSON with `text`.
 function sttRequest({ openaiKey, sttModel, sttUrl }, audio, contentType) {
   if (openaiKey) {
     const type = contentType.split(';')[0].trim().toLowerCase();
     const form = new FormData();
     form.append('model', sttModel);
-    form.append('file', new Blob([audio], { type }), 'opname.' + (AUDIO_EXT[type] || 'webm'));
-    // gpt-transcribe neemt een lijst talen; de oudere modellen één taal.
+    form.append('file', new Blob([audio], { type }), 'recording.' + (AUDIO_EXT[type] || 'webm'));
+    // gpt-transcribe takes a list of languages, the older models one language.
     form.append(sttModel === 'gpt-transcribe' ? 'languages[]' : 'language', 'sv');
-    // whisper-1 geeft per stuk een zekerheid mee, zodat verzonnen zinnen bij stilte eruit kunnen.
+    // whisper-1 gives a certainty per segment, so that sentences invented in silence can be left out.
     if (sttModel === 'whisper-1') form.append('response_format', 'verbose_json');
     return {
       url: 'https://api.openai.com/v1/audio/transcriptions',
@@ -45,9 +45,9 @@ function sttRequest({ openaiKey, sttModel, sttUrl }, audio, contentType) {
   return { url: sttUrl, opts: { method: 'POST', headers: { 'content-type': contentType }, body: audio } };
 }
 
-// Whisper verzint bij stilte of geruis soms een zin ("Tack för att ni tittade!"). Zo'n stuk heeft een hoge
-// kans op geen spraak én een lage zekerheid; echte zinnen haalden op 29 eigen opnames hooguit -0,70.
-// Daarnaast verzint Whisper bij stilte met grote zekerheid ondertitelregels uit zijn trainingsdata.
+// In silence or noise Whisper sometimes invents a sentence ("Tack för att ni tittade!"). Such a segment has a high
+// chance of no speech and a low certainty; real sentences in 29 recordings of our own scored -0.70 at the lowest.
+// It also invents subtitle lines from its training data with great certainty.
 const HALLUCINATIONS = /amara\.org|undertext|textning|tack för att (ni|du) (tittade|såg|lyssnade)|prenumerera|hjälpte med videon/i;
 const isHallucination = (seg) => (seg.no_speech_prob > 0.8 && seg.avg_logprob < -0.8) || HALLUCINATIONS.test(seg.text);
 const sttText = (data) =>
@@ -55,8 +55,8 @@ const sttText = (data) =>
 
 const errorText = (data) =>
   (data && (typeof data.error === 'string' ? data.error : data.error && data.error.message)) || '';
-// Standaardinstructie: een leraar Zweeds die het gesprek gaande houdt, fouten verbetert door de zin van de
-// leerling goed te herhalen (geen uitleg) en zich aanpast aan het niveau. Te vervangen met SYSTEM_PROMPT in .env.
+// Default instruction: a teacher of Swedish who keeps the conversation going, corrects mistakes by repeating the
+// learner's sentence correctly (no explanation) and adapts to the level. Replace it with SYSTEM_PROMPT in .env.
 const TEACHER_PROMPT = [
   'Du är en vänlig och tålmodig lärare i svenska som för ett samtal med en vuxen elev. Eleven har nederländska',
   'som modersmål och övar på att prata svenska. Det här är ett talat samtal: elevens repliker kommer från',
@@ -149,7 +149,7 @@ function readRaw(req, limit) {
 }
 
 
-// Houd alleen geldige berichten over en beperk de lengte van het gesprek (scheelt kosten).
+// Keep only valid messages and limit the length of the conversation (saves costs).
 function cleanMessages(input) {
   if (!Array.isArray(input)) return null;
   const msgs = input
@@ -185,12 +185,12 @@ function createServer({
 
     if (req.method === 'POST' && fromOtherSite(req)) return json(res, 403, { error: 'Otillåten förfrågan' });
 
-    // Welke spraakherkenning de pagina moet gebruiken: 'server' (OpenAI of KB-Whisper) of 'browser'.
+    // Which recognition the page should use: 'server' (OpenAI or KB-Whisper) or 'browser'.
     if (req.method === 'GET' && url.pathname === '/api/config') {
       return json(res, 200, { stt: sttOn ? 'server' : 'browser' });
     }
 
-    // Opname van de pagina doorsturen naar de spraakherkenning en de herkende tekst teruggeven.
+    // Pass a recording on to the speech recognition and return the recognised text.
     if (req.method === 'POST' && url.pathname === '/api/stt') {
       if (!sttOn) return json(res, 404, { error: 'Taligenkänning på servern är inte påslagen' });
       let audio;
@@ -209,12 +209,12 @@ function createServer({
         const r = await fetchImpl(target, { ...opts, signal: AbortSignal.timeout(STT_TIMEOUT_MS) });
         const data = await r.json();
         if (!r.ok) {
-          console.error('STT-fout', r.status, errorText(data));
+          console.error('STT error', r.status, errorText(data));
           return json(res, 502, { error: errorText(data) || 'Taligenkänningen svarade inte' });
         }
         return json(res, 200, { text: sttText(data) });
       } catch (err) {
-        console.error('STT onbereikbaar:', err.message);
+        console.error('STT not reachable:', err.message);
         return json(res, 502, { error: 'Kunde inte nå taligenkänningen' });
       }
     }
@@ -239,8 +239,8 @@ function createServer({
             'anthropic-version': '2023-06-01',
             'content-type': 'application/json',
           },
-          // Denken uit: Haiku 5.5 denkt standaard na, en die denktokens tellen mee voor MAX_TOKENS. Bij onduidelijke
-          // invoer van de spraakherkenning ging soms het hele budget op aan denken en bleef er geen antwoord over.
+          // Thinking off: Haiku 5.5 thinks by default, and those tokens count for MAX_TOKENS. With unclear input from the
+          // speech recognition the whole budget sometimes went to thinking and no answer was left.
           body: JSON.stringify({
             model: MODEL,
             max_tokens: MAX_TOKENS,
@@ -252,7 +252,7 @@ function createServer({
         const data = await r.json();
 
         if (!r.ok) {
-          console.error('API-fout', r.status, JSON.stringify(data));
+          console.error('API error', r.status, JSON.stringify(data));
           return json(res, 502, { error: (data && data.error && data.error.message) || 'API-fel ' + r.status });
         }
 
@@ -266,7 +266,7 @@ function createServer({
           console.log(`tokens in=${data.usage.input_tokens} out=${data.usage.output_tokens} stop=${data.stop_reason}`);
         }
         if (!text) {
-          console.error('Leeg antwoord, stop_reason', data.stop_reason);
+          console.error('Empty answer, stop_reason', data.stop_reason);
           return json(res, 502, { error: 'Inget svar från Claude, försök igen' });
         }
         return json(res, 200, { text });
@@ -293,10 +293,10 @@ module.exports = { createServer, cleanMessages, MODEL, SYSTEM };
 
 if (require.main === module) {
   if (!API_KEY) {
-    console.error('ANTHROPIC_API_KEY ontbreekt. Vul hem in het .env-bestand in.');
+    console.error('ANTHROPIC_API_KEY is missing. Put it in the file .env.');
     process.exit(1);
   }
   createServer().listen(PORT, () =>
-    console.log(`Svensk röstchatt draait op http://localhost:${PORT} (spraakherkenning: ${OPENAI_API_KEY ? 'OpenAI ' + STT_MODEL : STT_URL ? 'KB-Whisper' : 'browser'})`)
+    console.log(`Svensk röstchatt runs on http://localhost:${PORT} (speech recognition: ${OPENAI_API_KEY ? 'OpenAI ' + STT_MODEL : STT_URL ? 'KB-Whisper' : 'browser'})`)
   );
 }

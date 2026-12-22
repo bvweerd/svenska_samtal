@@ -2,7 +2,7 @@
   "name": "svenska-samtal",
   "private": true,
   "version": "1.0.0",
-  "description": "Zweedse spraakchat met Claude: Zweeds praten in Chrome, Claude antwoordt en de stem van het apparaat leest voor.",
+  "description": "Swedish voice chat with Claude: speak Swedish in Chrome, Claude answers and the voice of the device reads it aloud.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
