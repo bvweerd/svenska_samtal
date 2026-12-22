@@ -1,8 +1,8 @@
 node_modules
+ui-test
 .env
 .git
 .github
 test
-scripts
 data
 caddy
