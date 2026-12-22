@@ -1,18 +1,18 @@
-# Optioneel: HTTPS met een eigen certificaat (Caddy's interne CA). Nodig omdat browsers de microfoon alleen
-# vrijgeven op https:// of localhost. Het rootcertificaat staat daarna in data/caddy/caddy/pki/authorities/local/
-# root.crt; installeer dat één keer op elk apparaat (zie README).
+# Optional: HTTPS with a certificate of our own (Caddy's internal CA), because browsers give access to the
+# microphone only on https:// or localhost. The root certificate appears in
+# data/caddy/caddy/pki/authorities/local/root.crt; install it once on every device (see README).
 {
-	# Geen poging om het rootcertificaat in de container zelf te installeren.
+	# Do not try to install the root certificate in the container itself.
 	skip_install_trust
 	auto_https disable_redirects
-	# Browsers sturen geen SNI mee bij een IP-adres in de adresbalk; zonder dit faalt de TLS-handshake.
+	# Browsers send no SNI for an IP address; without this the TLS handshake fails.
 	default_sni {$DEFAULT_SNI:localhost}
 }
 
-{$SITE_ADRESSEN} {
+{$SITE_ADDRESSES} {
 	tls internal
 	reverse_proxy spraakchat:8091
-	# Opnames voor de spraakherkenning op de server (maximaal 10 MB).
+	# Recordings for speech recognition on the server (at most 10 MB).
 	request_body {
 		max_size 12MB
 	}

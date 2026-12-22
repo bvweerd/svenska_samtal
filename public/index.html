@@ -102,15 +102,15 @@
   const voiceSel = document.getElementById('voicesel');
   const rateEl = document.getElementById('rate');
   const rateV = document.getElementById('ratev');
-  // Met een toetsenbord (pc) start en stopt de spatiebalk de opname, net als de knop.
+  // With a keyboard the space bar starts and stops the recording, like the button.
   const hasKeyboard = window.matchMedia('(pointer: fine)').matches;
   const IDLE_TEXT = hasKeyboard ? 'Tryck på mikrofonen eller mellanslag och prata.' : 'Tryck på mikrofonen och prata.';
   statusEl.textContent = IDLE_TEXT;
-  // Zo lang mag je stil zijn voordat je beurt klaar is. De browser stopt uit zichzelf al bij een korte
-  // pauze; daarom luisteren we doorlopend en stoppen we zelf na deze stilte (of als je op de knop drukt).
+  // How long you may be silent before your turn ends. The browser itself already stops at a short pause; so we
+  // listen continuously and stop after this silence (or when you press the button).
   const PAUSE_MS = 1500;
-  const NO_SPEECH_MS = 8000;  // niets gezegd: stoppen (alleen bij herkenning op de server)
-  const MAX_TURN_MS = 30000;  // langer opnemen heeft geen zin
+  const NO_SPEECH_MS = 8000;  // nothing said: stop (only with recognition on the server)
+  const MAX_TURN_MS = 30000;  // recording longer makes no sense
 
   const hint = document.getElementById('hint');
   const retry = document.getElementById('retry');
@@ -121,11 +121,11 @@
   let state = 'idle';
   let svVoice = null;
   let recognition = null;
-  let stopRecording = null;   // herkenning op de server: stopt de lopende opname (true = versturen)
+  let stopRecording = null;   // recognition on the server: stops the recording (true = send it)
   let sttMode = SR ? 'browser' : 'none';
   let voiceMissing = false;
 
-  // Instellingen alleen voor deze browser; mag ontbreken (privévenster, geblokkeerde opslag).
+  // Settings for this browser only; may be missing (private window, blocked storage).
   const load = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
   const save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
@@ -139,8 +139,8 @@
     }
   }
 
-  // Vraag de server welke herkenning aan staat. 'server' = KB-Whisper: de pagina neemt zelf op en
-  // stuurt de opname naar de server. Dat werkt ook in Firefox en laat je de microfoon kiezen.
+  // Ask the server which recognition is on. 'server': the page records and sends the recording to the server.
+  // That also works in Firefox and lets you choose the microphone.
   const ready = fetch('api/config')
     .then((r) => r.json())
     .then((c) => {
@@ -153,7 +153,7 @@
     .catch(() => {})
     .then(updateWarn);
 
-  // Zweedse stemmen van het apparaat in de keuzelijst; de gekozen stem wordt in deze browser onthouden.
+  // Swedish voices of the device; this browser remembers the choice.
   let svVoices = [];
   function pickVoice() {
     const voices = speechSynthesis.getVoices();
@@ -173,7 +173,7 @@
     if (state === 'idle') speak('Hej! Så här låter jag.', true);
   });
 
-  // Tempo van het voorlezen, ook onthouden in deze browser.
+  // Speed of reading aloud, also remembered in this browser.
   function showRate() { rateV.textContent = Number(rateEl.value).toFixed(2).replace('.', ',') + '×'; }
   rateEl.value = load('rate') || '1';
   showRate();
@@ -271,7 +271,7 @@
     setState('listening', 'Lyssnar… (tryck för att sluta)');
   }
 
-  // Microfoons in de keuzelijst. Namen (en in Chrome ook de lijst) komen pas na toestemming.
+  // Microphones. Their names (and in Chrome the list too) only come after permission.
   async function fillMics() {
     let devices = [];
     try {
@@ -291,7 +291,7 @@
     if (sttMode === 'server') fillMics();
   });
 
-  // Herkenning op de server: opnemen tot PAUSE_MS stilte na het praten, dan de opname versturen.
+  // Recognition on the server: record until PAUSE_MS of silence after speech, then send the recording.
   async function listenServer() {
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     const mine = talk;
@@ -316,7 +316,7 @@
     ctx.createMediaStreamSource(stream).connect(analyser);
     const samples = new Float32Array(analyser.fftSize);
     const chunks = [];
-    // Kies het formaat zelf: Firefox geeft anders geen mimeType door en levert ogg dat OpenAI weigert.
+    // Choose the format: otherwise Firefox gives no mimeType and makes an ogg that OpenAI refuses.
     const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4']
       .find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
     const rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
@@ -327,7 +327,7 @@
     const t0 = performance.now();
     let spoke = false;
     let lastLoud = t0;
-    let floor = null;  // achtergrondgeluid: zakt meteen mee, stijgt maar langzaam
+    let floor = null;  // background noise: follows down at once, up only slowly
     const timer = setInterval(() => {
       analyser.getFloatTimeDomainData(samples);
       let sum = 0;
@@ -339,7 +339,7 @@
         spoke = true;
         lastLoud = now;
       }
-      // Laat zien dat de microfoon iets hoort: een rand om de knop die meebeweegt met het geluid.
+      // Show that the microphone hears something: a ring around the button that moves with the sound.
       mic.style.boxShadow = `0 0 0 ${Math.min(22, Math.round(rms * 300))}px rgba(198, 40, 40, .25)`;
       if (spoke && now - lastLoud > PAUSE_MS) finish(true);
       else if (!spoke && now - t0 > NO_SPEECH_MS) finish(false);
@@ -357,7 +357,7 @@
       stream.getTracks().forEach((t) => t.stop());
       ctx.close();
       mic.style.boxShadow = '';
-      // Niets gehoord (ook als je zelf op stop drukt): niet versturen, want Whisper verzint bij stilte een zin.
+      // Nothing heard (also when you press stop yourself): do not send, because Whisper invents a sentence in silence.
       if (mine !== talk) return;
       if (!keep || !spoke) { setState('idle', keep ? 'Jag hörde inget. Försök igen.' : IDLE_TEXT); return; }
 
@@ -412,7 +412,7 @@
     }
   }
 
-  // preview = proefzinnetje na het kiezen van een stem of tempo: niet daarna gaan luisteren.
+  // preview = sample sentence after choosing a voice or speed: do not start listening after it.
   function speak(text, preview) {
     if (!('speechSynthesis' in window) || !text) { if (!preview) afterSpeak(true); return; }
     if (preview) speechSynthesis.cancel();

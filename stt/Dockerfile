@@ -1,4 +1,4 @@
-# Optionele spraakherkenning op de eigen server: KB-Whisper (KBLab) via faster-whisper, alleen CPU.
+# Optional speech recognition on your own server: KB-Whisper (KBLab) with faster-whisper, CPU only.
 FROM python:3.11-slim
 RUN pip install --no-cache-dir faster-whisper==1.2.1 "av<16" huggingface_hub
 WORKDIR /app
