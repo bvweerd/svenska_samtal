@@ -2,6 +2,7 @@
 // Geen externe packages nodig (Node 18+ heeft fetch ingebouwd).
 
 const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -18,6 +19,10 @@ const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
 const STT_MODEL = process.env.STT_MODEL || 'gpt-transcribe';
 const STT_URL = process.env.STT_URL || '';
 const MAX_AUDIO = 10_000_000;
+const MAX_CHAT = 1_000_000;
+// Give up on a service that does not answer. KB-Whisper on a slow PC needs the longer one.
+const CHAT_TIMEOUT_MS = 60_000;
+const STT_TIMEOUT_MS = 120_000;
 // OpenAI leidt het formaat af van de bestandsnaam.
 const AUDIO_EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3' };
 
@@ -95,30 +100,54 @@ const SYSTEM = process.env.SYSTEM_PROMPT || TEACHER_PROMPT;
 
 const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
 
+// The page has one inline script and one inline style; the policy allows exactly those, by their hash.
+const inlineHash = (tag) => {
+  const [, source] = indexHtml.toString('utf8').match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
+  return `'sha256-${crypto.createHash('sha256').update(source.replace(/\r\n/g, '\n')).digest('base64')}'`;
+};
+const PAGE_HEADERS = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'Content-Security-Policy': `default-src 'none'; script-src ${inlineHash('script')}; style-src ${inlineHash('style')}; `
+    + "img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Permissions-Policy': 'microphone=(self)',
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+};
+
+// Every call costs money on the owner's key: refuse requests that another website makes in the owner's browser.
+// Browsers send Sec-Fetch-Site on https and localhost; on plain http only Origin is there.
+function fromOtherSite(req) {
+  const site = req.headers['sec-fetch-site'];
+  if (site) return site !== 'same-origin' && site !== 'none';
+  const origin = req.headers.origin;
+  if (!origin) return false; // not a browser
+  try {
+    return new URL(origin).host !== (req.headers['x-forwarded-host'] || req.headers.host);
+  } catch {
+    return true;
+  }
+}
+
 function json(res, status, obj) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(obj));
 }
 
-function readRaw(req, limit = 200000) {
+function readRaw(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > limit) {
-        reject(new Error('too large'));
-        req.destroy();
-      } else {
-        chunks.push(c);
-      }
+      // Read the rest without keeping it: cutting the connection would lose the answer (413).
+      if (size > limit) reject(new Error('too large'));
+      else chunks.push(c);
     });
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
 }
 
-const readBody = async (req) => (await readRaw(req)).toString('utf8');
 
 // Houd alleen geldige berichten over en beperk de lengte van het gesprek (scheelt kosten).
 function cleanMessages(input) {
@@ -146,13 +175,15 @@ function createServer({
   sttModel = STT_MODEL,
 } = {}) {
   const sttOn = Boolean(openaiKey || sttUrl);
-  return http.createServer(async (req, res) => {
+  const handle = async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
 
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.writeHead(200, PAGE_HEADERS);
       return res.end(indexHtml);
     }
+
+    if (req.method === 'POST' && fromOtherSite(req)) return json(res, 403, { error: 'Otillåten förfrågan' });
 
     // Welke spraakherkenning de pagina moet gebruiken: 'server' (OpenAI of KB-Whisper) of 'browser'.
     if (req.method === 'GET' && url.pathname === '/api/config') {
@@ -175,7 +206,7 @@ function createServer({
           audio,
           req.headers['content-type'] || 'application/octet-stream'
         );
-        const r = await fetchImpl(target, opts);
+        const r = await fetchImpl(target, { ...opts, signal: AbortSignal.timeout(STT_TIMEOUT_MS) });
         const data = await r.json();
         if (!r.ok) {
           console.error('STT-fout', r.status, errorText(data));
@@ -191,17 +222,18 @@ function createServer({
     if (req.method === 'POST' && url.pathname === '/api/chat') {
       let body;
       try {
-        body = JSON.parse(await readBody(req));
+        body = JSON.parse((await readRaw(req, MAX_CHAT)).toString('utf8'));
       } catch {
         return json(res, 400, { error: 'Ogiltig förfrågan' });
       }
 
-      const messages = cleanMessages(body.messages);
+      const messages = cleanMessages(body?.messages);
       if (!messages) return json(res, 400, { error: 'Ogiltiga meddelanden' });
 
       try {
         const r = await fetchImpl('https://api.anthropic.com/v1/messages', {
           method: 'POST',
+          signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
           headers: {
             'x-api-key': apiKey,
             'anthropic-version': '2023-06-01',
@@ -246,6 +278,14 @@ function createServer({
 
     res.writeHead(404);
     res.end('Not found');
+  };
+  return http.createServer((req, res) => {
+    handle(req, res).catch((err) => {
+      // For example a malformed address: answer, and keep the server running.
+      console.error(err.message);
+      if (!res.headersSent) json(res, 400, { error: 'Ogiltig förfrågan' });
+      else res.end();
+    });
   });
 }
 

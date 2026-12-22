@@ -12,6 +12,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -19,18 +20,17 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      # Server: berichtenfilter en routes, met een nep-API (geen sleutel of kosten nodig).
+          cache: npm
+      - run: npm ci
+      # Server: message filter and routes, with a fake API (no key, no costs).
       - run: npm test
-      # Rooktest in een browser (telefoonformaat, licht en donker). Playwright staat niet in
-      # package.json; hier wordt het alleen voor deze stap geïnstalleerd.
-      - name: Rooktest
-        run: |
-          npm install --no-save playwright@1.63.0
-          npx playwright install --with-deps chromium
-          npm run smoke
+      # The page in Chromium (phone and desktop, light and dark), with accessibility checks (axe).
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
 
   docker:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

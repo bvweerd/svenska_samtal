@@ -4,15 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Svensk röstchatt</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 10'%3E%3Crect width='16' height='10' fill='%23005b99'/%3E%3Crect x='5' width='2' height='10' fill='%23fecc02'/%3E%3Crect y='4' width='16' height='2' fill='%23fecc02'/%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #f6f5f2; --fg: #1d1d1f; --muted: #6b6b70; --card: #ffffff;
-    --accent: #005293; --user: #e3eefa; --line: #d9d8d4;
+    --accent: #005293; --user: #e3eefa; --line: #d9d8d4; --warn: #c62828;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #121214; --fg: #f2f2f4; --muted: #9a9aa2; --card: #1d1d21;
-      --accent: #4a9be0; --user: #1d2f45; --line: #2c2c31;
+      --accent: #4a9be0; --user: #1d2f45; --line: #2c2c31; --warn: #ff8a80;
     }
   }
   * { box-sizing: border-box; }
@@ -27,10 +28,12 @@
     border-bottom: 1px solid var(--line);
   }
   h1 { font-size: 1.1rem; margin: 0; }
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
   .msg { max-width: 85%; padding: 10px 14px; border-radius: 16px; line-height: 1.4; background: var(--card); }
   .user { align-self: flex-end; background: var(--user); }
-  .interim { opacity: .6; font-style: italic; }
+  .interim { color: var(--muted); font-style: italic; }
+  #hint { margin: auto; max-width: 34ch; text-align: center; color: var(--muted); line-height: 1.5; }
   footer {
     padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px;
     border-top: 1px solid var(--line);
@@ -44,8 +47,10 @@
   #mic.thinking { background: var(--muted); }
   #mic.speaking { background: #2e7d32; }
   @keyframes pulse { 50% { transform: scale(1.08); } }
+  @media (prefers-reduced-motion: reduce) { #mic { animation: none !important; transition: none; } }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   #status { color: var(--muted); font-size: .9rem; text-align: center; min-height: 1.2em; }
-  #warn { color: #c62828; font-size: .85rem; text-align: center; }
+  #warn { color: var(--warn); font-size: .85rem; text-align: center; }
   .settings { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; }
   input[type=range] { width: 110px; }
   label { font-size: .85rem; color: var(--muted); display: flex; gap: 6px; align-items: center; }
@@ -55,7 +60,7 @@
   }
   button.small {
     background: none; border: 1px solid var(--line); color: var(--fg);
-    border-radius: 8px; padding: 4px 10px; font-size: .85rem;
+    border-radius: 8px; padding: 8px 12px; font-size: .85rem; cursor: pointer;
   }
 </style>
 </head>
@@ -65,12 +70,17 @@
     <button class="small" id="reset">Nytt samtal</button>
   </header>
 
-  <main id="log"></main>
+  <main>
+    <div id="log" role="log" aria-label="Samtal" tabindex="0">
+    <p id="hint">Prata svenska, så svarar Claude och samtalet är i gång. Säg till exempel: ”Hej! Jag heter …”<br>Förstår du inte? Säg det på nederländska.</p>
+    </div>
+  </main>
 
   <footer>
     <button id="mic" aria-label="Prata">🎤</button>
-    <div id="status">Tryck på mikrofonen och prata.</div>
-    <div id="warn"></div>
+    <div id="status" role="status">Tryck på mikrofonen och prata.</div>
+    <button class="small" id="retry" hidden>Försök igen</button>
+    <div id="warn" role="alert"></div>
     <label><input type="checkbox" id="auto" checked> Lyssna automatiskt efter svaret</label>
     <div class="settings">
       <label id="miclabel" hidden>Mikrofon <select id="micsel"><option value="">Standard</option></select></label>
@@ -102,7 +112,12 @@
   const NO_SPEECH_MS = 8000;  // niets gezegd: stoppen (alleen bij herkenning op de server)
   const MAX_TURN_MS = 30000;  // langer opnemen heeft geen zin
 
+  const hint = document.getElementById('hint');
+  const retry = document.getElementById('retry');
+
   let history = [];
+  let talk = 0;               // number of the conversation: what belongs to an earlier one is thrown away
+  let unsent = '';            // sentence that did not get an answer, for the button Försök igen
   let state = 'idle';
   let svVoice = null;
   let recognition = null;
@@ -176,22 +191,28 @@
   function setState(s, text) {
     state = s;
     mic.className = s === 'idle' ? '' : s;
+    mic.setAttribute('aria-label', { listening: 'Sluta prata', speaking: 'Avbryt uppläsningen' }[s] || 'Prata');
     statusEl.textContent = text;
+    retry.hidden = s !== 'idle' || !unsent;
   }
 
   function addMsg(text, cls) {
     const d = document.createElement('div');
     d.className = 'msg ' + cls;
     d.textContent = text;
+    hint.hidden = true;
     log.appendChild(d);
     log.scrollTop = log.scrollHeight;
     return d;
   }
 
   async function listen() {
+    const mine = talk;
+    setState('starting', 'Startar…'); // also while the browser asks for permission: no second recording
     await ready;
+    if (mine !== talk) return;
     if (sttMode === 'server') return listenServer();
-    if (!SR) return;
+    if (!SR) return setState('idle', IDLE_TEXT);
     if ('speechSynthesis' in window) speechSynthesis.cancel();
 
     recognition = new SR();
@@ -204,6 +225,7 @@
     let pauseTimer = null;
 
     recognition.onresult = (e) => {
+      if (mine !== talk) return;
       clearTimeout(pauseTimer);
       pauseTimer = setTimeout(() => recognition.stop(), PAUSE_MS);
       let interim = '';
@@ -217,6 +239,7 @@
     };
 
     recognition.onerror = (e) => {
+      if (mine !== talk) return;
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         setState('idle', 'Mikrofonen är blockerad. Se README (HTTPS / Chrome-flagga).');
       } else if (e.error === 'no-speech' || e.error === 'aborted') {
@@ -228,6 +251,7 @@
 
     recognition.onend = () => {
       clearTimeout(pauseTimer);
+      if (mine !== talk) return;
       const text = finalText.trim();
       if (text) {
         bubble.classList.remove('interim');
@@ -239,7 +263,11 @@
       }
     };
 
-    recognition.start();
+    try {
+      recognition.start();
+    } catch (e) {
+      return setState('idle', 'Fel: ' + e.message);
+    }
     setState('listening', 'Lyssnar… (tryck för att sluta)');
   }
 
@@ -266,6 +294,7 @@
   // Herkenning op de server: opnemen tot PAUSE_MS stilte na het praten, dan de opname versturen.
   async function listenServer() {
     if ('speechSynthesis' in window) speechSynthesis.cancel();
+    const mine = talk;
     let stream;
     try {
       const id = micSel.value;
@@ -273,10 +302,12 @@
         audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: true, noiseSuppression: true },
       });
     } catch (e) {
+      if (mine !== talk) return;
       const blocked = e.name === 'NotAllowedError' || e.name === 'SecurityError';
       setState('idle', blocked ? 'Mikrofonen är blockerad. Se README (HTTPS / Chrome-flagga).' : 'Ingen mikrofon: ' + e.message);
       return;
     }
+    if (mine !== talk) return stream.getTracks().forEach((t) => t.stop());
     fillMics();
 
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -327,6 +358,7 @@
       ctx.close();
       mic.style.boxShadow = '';
       // Niets gehoord (ook als je zelf op stop drukt): niet versturen, want Whisper verzint bij stilte een zin.
+      if (mine !== talk) return;
       if (!keep || !spoke) { setState('idle', keep ? 'Jag hörde inget. Försök igen.' : IDLE_TEXT); return; }
 
       const blob = new Blob(chunks, { type: rec.mimeType || mimeType || (chunks[0] && chunks[0].type) || 'audio/webm' });
@@ -335,6 +367,7 @@
       try {
         const r = await fetch('api/stt', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
         const data = await r.json();
+        if (mine !== talk) return;
         if (!r.ok) throw new Error(data.error || 'HTTP ' + r.status);
         if (!data.text) {
           bubble.remove();
@@ -345,6 +378,7 @@
         bubble.textContent = data.text;
         send(data.text);
       } catch (err) {
+        if (mine !== talk) return;
         bubble.remove();
         setState('idle', 'Något gick fel: ' + err.message);
       }
@@ -354,21 +388,26 @@
   }
 
   async function send(text) {
+    const mine = talk;
+    unsent = '';
     history.push({ role: 'user', content: text });
     setState('thinking', 'Tänker…');
     try {
       const r = await fetch('api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: history })
+        body: JSON.stringify({ messages: history.slice(-200) }) // the server limits it further (MAX_HISTORY)
       });
       const data = await r.json();
+      if (mine !== talk) return;
       if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
       history.push({ role: 'assistant', content: data.text });
       addMsg(data.text, 'assistant');
       speak(data.text);
     } catch (err) {
+      if (mine !== talk) return;
       history.pop();
+      unsent = text;
       setState('idle', 'Något gick fel: ' + err.message);
     }
   }
@@ -393,10 +432,14 @@
     if (autoEl.checked) listen(); else setState('idle', IDLE_TEXT);
   }
 
-  // Spatiebalk = microfoonknop. Niet in een keuzelijst of tekstveld, waar de spatie zelf iets doet. Ook de
-  // keyup tegenhouden, anders "klikt" een knop of vinkje met focus nog een keer.
-  const typing = (el) => el && (el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable ||
-    (el.tagName === 'INPUT' && !['checkbox', 'range', 'button'].includes(el.type)));
+  // Space = microphone button. Not in a list, and not on another control that was reached with the keyboard:
+  // there Space works that control. After a mouse click on a control Space is the microphone again. The keyup
+  // is stopped too, otherwise a focused button or checkbox gets a second click.
+  const typing = (el) => el && (el.tagName === 'SELECT' ||
+    (tabbed && el !== mic && el.matches('button, input')));
+  let tabbed = false;
+  document.addEventListener('pointerdown', () => { tabbed = false; }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Tab') tabbed = true; }, true);
   document.addEventListener('keydown', (e) => {
     if (e.code !== 'Space' || typing(e.target) || e.ctrlKey || e.altKey || e.metaKey) return;
     e.preventDefault();
@@ -417,12 +460,18 @@
     }
   });
 
+  retry.addEventListener('click', () => send(unsent));
+
   document.getElementById('reset').addEventListener('click', () => {
+    if (history.length && !confirm('Vill du börja om? Det här samtalet försvinner.')) return;
+    talk++;
+    unsent = '';
     if (stopRecording) stopRecording(false);
     else if (recognition && state === 'listening') recognition.abort();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     history = [];
-    log.innerHTML = '';
+    log.replaceChildren(hint);
+    hint.hidden = false;
     setState('idle', IDLE_TEXT);
   });
 </script>
