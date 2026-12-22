@@ -26,7 +26,7 @@ project is the AI conversation partner.
 ## Checking and delivering
 
 1. `npm test` and `npm run test:ui`.
-2. Docker changed: `docker compose up -d --build` with a fake key in `.env` (CI does the same). `stt/` changed: build it
-   and send a recording to `/transcribe`; CI does not.
+2. Docker changed: `docker compose up -d --build` with a fake key in `.env` (CI does the same). `stt/` changed: also
+   send real speech to `/transcribe`; CI sends only silence.
 3. Work on your own branch. **Check with `git branch --show-current` before every commit.** Push or merge to `main` only
    when the owner asks.

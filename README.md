@@ -135,8 +135,8 @@ npm ci && npx playwright install chromium
 npm run test:ui                          # page in Chromium: phone and desktop, light and dark, accessibility
 ```
 
-GitHub Actions runs both, and a start with `docker compose`, on every pull request and every push to `main`. The
-KB-Whisper container is not part of that: build it and send a recording after changing `stt/`.
+GitHub Actions runs both on every pull request and every push to `main`, starts everything with `docker compose`, and
+sends a silent recording to KB-Whisper. Whether speech is recognised well is not tested: try that after changing `stt/`.
 
 See also [Svenska övningar](https://github.com/bvweerd/svenska_ovningar) (A1–A2) and
 [Svenska övningar B](https://github.com/bvweerd/svenska_ovningar_b) (B1–B2).

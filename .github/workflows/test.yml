@@ -46,6 +46,22 @@ jobs:
             sleep 1
           done
           curl -fsS http://localhost:8091/ | grep -q "Svensk röstchatt"
+      # The versions in stt/ must work together: a silent recording gives an empty text, not an error.
+      - name: KB-Whisper reads a recording
+        run: |
+          printf 'COMPOSE_PROFILES=whisper\nSTT_URL=http://stt:8000/transcribe\n' >> .env
+          docker compose up -d --build
+          python3 -c "
+          import wave
+          with wave.open('silence.wav', 'wb') as w:
+              w.setparams((1, 2, 16000, 0, 'NONE', None))
+              w.writeframes(bytes(64000))"
+          for i in $(seq 1 60); do
+            docker compose logs stt | grep -q 'listening on' && break
+            sleep 1
+          done
+          curl -sS -X POST -H 'Content-Type: audio/wav' --data-binary @silence.wav http://localhost:8091/api/stt | tee answer.json
+          grep -qx '{"text":""}' answer.json
       - name: Container log
         if: always()
         run: docker compose logs || true
