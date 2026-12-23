@@ -83,6 +83,12 @@
     <div id="warn" role="alert"></div>
     <label><input type="checkbox" id="auto" checked> Lyssna automatiskt efter svaret</label>
     <div class="settings">
+      <label>Tänkepaus <select id="pause">
+        <option value="1.5">1,5 sekunder</option>
+        <option value="3" selected>3 sekunder</option>
+        <option value="5">5 sekunder</option>
+        <option value="0">Jag trycker när jag är klar</option>
+      </select></label>
       <label id="miclabel" hidden>Mikrofon <select id="micsel"><option value="">Standard</option></select></label>
       <label id="voicelabel" hidden>Röst <select id="voicesel"></select></label>
       <label>Tempo <input type="range" id="rate" min="0.6" max="1.4" step="0.05" value="1"> <span id="ratev">1,00×</span></label>
@@ -106,11 +112,12 @@
   const hasKeyboard = window.matchMedia('(pointer: fine)').matches;
   const IDLE_TEXT = hasKeyboard ? 'Tryck på mikrofonen eller mellanslag och prata.' : 'Tryck på mikrofonen och prata.';
   statusEl.textContent = IDLE_TEXT;
-  // How long you may be silent before your turn ends. The browser itself already stops at a short pause; so we
-  // listen continuously and stop after this silence (or when you press the button).
-  const PAUSE_MS = 1500;
+  // How long you may be silent before your turn ends; 0 = only when you press the button. Somebody who is learning
+  // thinks in the middle of a sentence, so the default is long.
+  const pauseSel = document.getElementById('pause');
+  const pauseMs = () => Number(pauseSel.value) * 1000;
   const NO_SPEECH_MS = 8000;  // nothing said: stop (only with recognition on the server)
-  const MAX_TURN_MS = 30000;  // recording longer makes no sense
+  const MAX_TURN_MS = 60000;  // recording longer makes no sense
 
   const hint = document.getElementById('hint');
   const retry = document.getElementById('retry');
@@ -121,6 +128,7 @@
   let state = 'idle';
   let svVoice = null;
   let recognition = null;
+  let stopListening = null;   // recognition in the browser: ends your turn
   let stopRecording = null;   // recognition on the server: stops the recording (true = send it)
   let sttMode = SR ? 'browser' : 'none';
   let voiceMissing = false;
@@ -128,6 +136,19 @@
   // Settings for this browser only; may be missing (private window, blocked storage).
   const load = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
   const save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+  if ([...pauseSel.options].some((o) => o.value === load('pause'))) pauseSel.value = load('pause');
+  pauseSel.addEventListener('change', () => save('pause', pauseSel.value));
+
+  // The conversation stays in this browser until "Nytt samtal", also after a reload or when the phone closes the tab.
+  const saveTalk = () => save('talk', history.length ? JSON.stringify(history) : '');
+  function restoreTalk() {
+    let old = [];
+    try { old = JSON.parse(load('talk') || '[]'); } catch {}
+    if (!Array.isArray(old) || !old.every((m) => m && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string')) return;
+    history = old.map(({ role, content }) => ({ role, content }));
+    history.forEach((m) => addMsg(m.content, m.role));
+  }
 
   function updateWarn() {
     if (sttMode === 'none') {
@@ -215,7 +236,7 @@
     if (!SR) return setState('idle', IDLE_TEXT);
     if ('speechSynthesis' in window) speechSynthesis.cancel();
 
-    recognition = new SR();
+    const rec = recognition = new SR();
     recognition.lang = 'sv-SE';
     recognition.interimResults = true;
     recognition.continuous = true;
@@ -223,11 +244,14 @@
     let finalText = '';
     let bubble = null;
     let pauseTimer = null;
+    let done = false;           // your turn is over: by the button, the pause or the longest turn
+    const end = stopListening = () => { done = true; clearTimeout(pauseTimer); clearTimeout(turnTimer); rec.stop(); };
+    const turnTimer = setTimeout(end, MAX_TURN_MS);
 
     recognition.onresult = (e) => {
       if (mine !== talk) return;
       clearTimeout(pauseTimer);
-      pauseTimer = setTimeout(() => recognition.stop(), PAUSE_MS);
+      if (pauseMs()) pauseTimer = setTimeout(end, pauseMs());
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const t = e.results[i][0].transcript;
@@ -240,6 +264,7 @@
 
     recognition.onerror = (e) => {
       if (mine !== talk) return;
+      if (e.error === 'no-speech' && bubble && !done) return; // thinking: onend starts again
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         setState('idle', 'Mikrofonen är blockerad. Se README (HTTPS / Chrome-flagga).');
       } else if (e.error === 'no-speech' || e.error === 'aborted') {
@@ -250,7 +275,14 @@
     };
 
     recognition.onend = () => {
+      // The browser may stop by itself at a short pause (Chrome on Android always does): then go on listening.
+      if (mine === talk && bubble && !done && state === 'listening') {
+        if (finalText && !/\s$/.test(finalText)) finalText += ' ';
+        try { rec.start(); return; } catch {}
+      }
+      done = true;
       clearTimeout(pauseTimer);
+      clearTimeout(turnTimer);
       if (mine !== talk) return;
       const text = finalText.trim();
       if (text) {
@@ -266,6 +298,7 @@
     try {
       recognition.start();
     } catch (e) {
+      clearTimeout(turnTimer);
       return setState('idle', 'Fel: ' + e.message);
     }
     setState('listening', 'Lyssnar… (tryck för att sluta)');
@@ -291,7 +324,7 @@
     if (sttMode === 'server') fillMics();
   });
 
-  // Recognition on the server: record until PAUSE_MS of silence after speech, then send the recording.
+  // Recognition on the server: record until the pause you chose after speech, then send the recording.
   async function listenServer() {
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     const mine = talk;
@@ -341,7 +374,7 @@
       }
       // Show that the microphone hears something: a ring around the button that moves with the sound.
       mic.style.boxShadow = `0 0 0 ${Math.min(22, Math.round(rms * 300))}px rgba(198, 40, 40, .25)`;
-      if (spoke && now - lastLoud > PAUSE_MS) finish(true);
+      if (spoke && pauseMs() && now - lastLoud > pauseMs()) finish(true);
       else if (!spoke && now - t0 > NO_SPEECH_MS) finish(false);
       else if (now - t0 > MAX_TURN_MS) finish(true);
     }, 50);
@@ -402,6 +435,7 @@
       if (mine !== talk) return;
       if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
       history.push({ role: 'assistant', content: data.text });
+      saveTalk();
       addMsg(data.text, 'assistant');
       speak(data.text);
     } catch (err) {
@@ -451,7 +485,7 @@
 
   mic.addEventListener('click', () => {
     if (state === 'listening') {
-      if (stopRecording) stopRecording(true); else if (recognition) recognition.stop();
+      if (stopRecording) stopRecording(true); else if (stopListening) stopListening();
     } else if (state === 'speaking') {
       setState('idle', IDLE_TEXT);
       speechSynthesis.cancel();
@@ -470,10 +504,13 @@
     else if (recognition && state === 'listening') recognition.abort();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     history = [];
+    saveTalk();
     log.replaceChildren(hint);
     hint.hidden = false;
     setState('idle', IDLE_TEXT);
   });
+
+  restoreTalk();
 </script>
 </body>
 </html>
