@@ -16,7 +16,8 @@ can be gone before Claude sees your sentence.
   so this also holds for everyone on your own network. Set a spending limit in the Claude Console.
 - To use it outside your network, take for example Tailscale, which keeps the page off the open internet. A Cloudflare
   Tunnel is public by itself: use it only with an access rule (Cloudflare Access).
-- The conversation exists only in your browser tab. "Nytt samtal" starts again.
+- The conversation is kept in your browser on this device, also after a reload, until you press "Nytt samtal". On a
+  shared computer: press it when you are done.
 
 ## Starting on Windows
 
@@ -67,14 +68,15 @@ Allow port 8091 in the Windows firewall.
 - **Android:** Settings → Accessibility → Text-to-speech → Speech Services by Google → install *Svenska (Sverige)*.
 - **Windows:** Settings → Time & language → Speech → Add voices → Svenska.
 
-Under the button you choose the voice and the speed; your browser remembers them. Windows has for example **Bengt**
+Under the button you choose the voice, the speed and how long you may think before your turn ends ("Tänkepaus": 1.5,
+3 or 5 seconds, or only when you press the button); your browser remembers them. Windows has for example **Bengt**
 (man), Chrome adds **Google svenska** (woman), and Edge has more natural Swedish voices.
 
 ## Better speech recognition on the server
 
 By default the browser recognises your speech: fast, and you see the words while you speak. But it works well only in
 Chrome, the sound goes to Google, and Swedish with a Dutch accent is often written down wrongly. With recognition on the
-server the page records and sends the recording after 1.5 seconds of silence, or when you press the button. That also
+server the page records and sends the recording after the pause you chose, or when you press the button. That also
 works in Firefox, you can choose the microphone, and the language is fixed to Swedish. You see your text only when you
 have finished.
 

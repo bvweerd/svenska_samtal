@@ -26,18 +26,24 @@ const test = base.extend({
     if (!sttUrl) {
       await page.addInitScript(() => {
         const heard = ['Hej, jag heter Anna', 'Jag bor i Utrecht', 'Jag gillar kaffe'];
+        // One sentence per turn. `window.endsItself` = the browser stops at every short pause, as Chrome on Android
+        // does; what the user says after that pause is in `window.saidLater`.
         window.SpeechRecognition = class {
           start() {
+            const text = this.stoppedItself ? window.saidLater?.shift() : heard.shift();
             setTimeout(() => {
-              const result = [{ transcript: heard.shift() }];
-              result.isFinal = true;
-              this.onresult({ resultIndex: 0, results: [result] });
-              this.onend();
+              if (text) {
+                const result = [{ transcript: text }];
+                result.isFinal = true;
+                this.onresult({ resultIndex: 0, results: [result] });
+              }
+              if (window.endsItself && !this.stopped) { this.stoppedItself = true; setTimeout(() => this.stopped || this.onend(), 100); }
             }, 50);
           }
-          stop() {}
-          abort() {}
+          stop() { if (this.stopped) return; this.stopped = true; setTimeout(() => this.onend(), 10); }
+          abort() { this.stop(); }
         };
+        if (!localStorage.getItem('pause')) localStorage.setItem('pause', '1.5');
       });
     }
     // No voices: the answer is not read aloud, so the page is ready for the next sentence at once.
@@ -89,6 +95,50 @@ test('a new conversation asks first, and starts empty', async ({ app, api }) => 
   await mic(app).click();
   await expect.poll(() => api.sent.length).toBe(2);
   expect(api.sent[1]).toEqual(['Jag bor i Utrecht']);
+});
+
+test('the conversation is still there after a reload, and goes on', async ({ app, api }) => {
+  await mic(app).click();
+  await expect(app.getByRole('log')).toContainText('Vad roligt');
+  await app.reload();
+  await app.getByRole('checkbox', { name: 'Lyssna automatiskt efter svaret' }).uncheck();
+  await expect(app.getByRole('log')).toContainText('Hej, jag heter Anna');
+  await expect(app.getByRole('log')).toContainText('Vad roligt');
+  await mic(app).click();
+  await expect.poll(() => api.sent.length).toBe(2);
+  expect(api.sent[1].length).toBe(3);
+  app.once('dialog', (d) => d.accept());
+  await app.getByRole('button', { name: 'Nytt samtal' }).click();
+  await app.reload();
+  await expect(app.getByText('Prata svenska, så svarar Claude')).toBeVisible();
+});
+
+test('damaged stored data does not stop the page', async ({ app }) => {
+  await app.evaluate(() => localStorage.setItem('talk', '{"x":1'));
+  await app.reload();
+  await expect(app.getByText('Prata svenska, så svarar Claude')).toBeVisible();
+  await app.evaluate(() => localStorage.setItem('talk', '[{"role":"system","content":"x"}]'));
+  await app.reload();
+  await expect(app.getByText('Prata svenska, så svarar Claude')).toBeVisible();
+});
+
+test('thinking in the middle of a sentence does not send half of it', async ({ app, api }) => {
+  await app.evaluate(() => { window.endsItself = true; window.saidLater = ['', 'och jag bor här']; });
+  await mic(app).click();
+  await expect.poll(() => api.sent.length).toBe(1);
+  expect(api.sent[0]).toEqual(['Hej, jag heter Anna och jag bor här']);
+});
+
+test('with "Jag trycker när jag är klar" only the button ends the turn', async ({ app, api }) => {
+  await app.getByRole('combobox', { name: 'Tänkepaus' }).selectOption('0');
+  await mic(app).click();
+  await expect(app.getByRole('log')).toContainText('Hej, jag heter Anna');
+  await app.waitForTimeout(3500);
+  expect(api.sent.length).toBe(0);
+  await app.getByRole('button', { name: 'Sluta prata' }).click({ force: true }); // the button moves: it pulses
+  await expect.poll(() => api.sent.length).toBe(1);
+  await app.reload();
+  await expect(app.getByRole('combobox', { name: 'Tänkepaus' })).toHaveValue('0');
 });
 
 test('an answer that comes after "Nytt samtal" does not end up in the new conversation', async ({ app, api }) => {
